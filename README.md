@@ -13,7 +13,7 @@ materials for the electrician, the plumber and the builder.
 > tradespeople. The rules are common practice and have not been checked against the
 > standards. archlang-mep is not part of ArchLang and is not reviewed by its maintainers.
 
-![Electrical sheet for the example house](docs/images/electrical-sheet.png)
+![Electrical sheet for the example house](https://raw.githubusercontent.com/bytesCaleb/archlang-mep/main/docs/images/electrical-sheet.png)
 
 ## What you get
 
@@ -32,14 +32,14 @@ Zealand rules (`nz`, the default); the other rule sets give the services sheets 
 Each number on the drawing is one row of the schedule: which room, which wall, which corner
 to measure from, how far along, and how high. The last column is for ticking off on site.
 
-![Electrical setting-out sheet](docs/images/electrical-setout.png)
+![Electrical setting-out sheet](https://raw.githubusercontent.com/bytesCaleb/archlang-mep/main/docs/images/electrical-setout.png)
 
-![Electrical setting-out schedule](docs/images/schedule.png)
+![Electrical setting-out schedule](https://raw.githubusercontent.com/bytesCaleb/archlang-mep/main/docs/images/schedule.png)
 
 Close points get their own number, nearest their own mark, so a hot and a cold point are
 never read the wrong way round. Waste outlets are marked with a ring:
 
-![Bath and kitchen on the plumbing setting-out sheet](docs/images/plumbing-setout-detail.png)
+![Bath and kitchen on the plumbing setting-out sheet](https://raw.githubusercontent.com/bytesCaleb/archlang-mep/main/docs/images/plumbing-setout-detail.png)
 
 ### Materials
 
@@ -48,12 +48,12 @@ yellow unit prices and the line totals and the summary update. A few public reta
 are filled in as a starting point. Items another trade supplies, like the heat pump, are
 listed for wiring and marked "By others".
 
-![Electrical materials](docs/images/materials.png)
+![Electrical materials](https://raw.githubusercontent.com/bytesCaleb/archlang-mep/main/docs/images/materials.png)
 
 The summary also lists what the drawing cannot settle, such as open-plan gaps that may need
 a beam sized by an engineer.
 
-![Summary](docs/images/summary.png)
+![Summary](https://raw.githubusercontent.com/bytesCaleb/archlang-mep/main/docs/images/summary.png)
 
 ## Use it
 
@@ -94,7 +94,7 @@ and furnish them (ArchLang's `archlang finish plan.arch` furnishes empty rooms).
   `dishwasher`, `washer`.
 - `site { street south }` puts the water toby and the sewer connection on the street side.
 
-See [examples/auckland-home.arch](examples/auckland-home.arch).
+See [examples/auckland-home.arch](https://github.com/bytesCaleb/archlang-mep/blob/main/examples/auckland-home.arch).
 
 ## Rule sets
 
@@ -174,4 +174,4 @@ of the npm package.
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](https://github.com/bytesCaleb/archlang-mep/blob/main/LICENSE).

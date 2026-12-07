@@ -1,7 +1,6 @@
 {
   "name": "archlang-mep",
   "version": "0.1.0",
-  "private": true,
   "description": "Preliminary electrical and plumbing sheets, setting-out schedules and a material take-off for ArchLang floor plans",
   "keywords": [
     "archlang",
