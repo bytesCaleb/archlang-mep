@@ -1,7 +1,7 @@
 // Dump an ArchLang plan's resolved geometry as JSON for the IFC exporter.
 //   node dump-geometry.mjs <plan.arch> <out.json>
 import { readFileSync, writeFileSync } from "node:fs";
-import { readPlan } from "./design.mjs";
+import { readPlan } from "../src/design.js";
 
 const [planPath, outPath] = process.argv.slice(2);
 const P = readPlan(readFileSync(planPath, "utf8"));

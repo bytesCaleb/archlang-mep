@@ -58,6 +58,17 @@ const NZ = {
   id: "nz",
   name: "New Zealand",
   sources: "Common NZ practice, not yet checked against AS/NZS 3000, NZBC F7, G12, G13",
+  // The take-off (setting-out schedules and materials) names New Zealand products and
+  // standards, so only this rule set has one. Reference prices are public retail prices;
+  // every other unit price is left for the tradesperson to fill in.
+  takeoff: {
+    currency: "NZD incl GST",
+    prices: [
+      { item: "GIB Standard 10 mm 2400x1200", price: 36.72, source: "Bunnings NZ, Dec 2026" },
+      { item: "Framing 90x45 SG8 H1.2", price: 7.78, source: "Bunnings NZ, Dec 2026" },
+      { item: "Double power point", price: 29.99, source: "Bunnings NZ, Dec 2026 (PDL Iconic)" },
+    ],
+  },
   // Setting-out heights (mm above finished floor, to the centre of the fitting) and the
   // take-off allowances. Common practice, to be confirmed for each job.
   setout: {
@@ -137,6 +148,7 @@ const NZ = {
 const AU = {
   ...NZ,
   id: "au",
+  takeoff: null,
   name: "Australia",
   sources: "Common Australian practice, not yet checked against AS/NZS 3000, NCC, AS/NZS 3500",
   smoke: { rooms: ["bedroom"], hallWithin: 3000, interconnected: true },
@@ -160,6 +172,7 @@ const AU = {
 const US = {
   ...NZ,
   id: "us",
+  takeoff: null,
   name: "United States",
   sources: "NEC 210.52 and IRC R314 as remembered, not yet checked against the code text",
   setout: {
@@ -216,6 +229,7 @@ const US = {
 
 const CN = {
   id: "cn",
+  takeoff: null,
   name: "China",
   sources: "插座数量按 GB 50096-2011 第 8.7.6 条（已核对原文），其余为常见做法，待核对",
   setout: {

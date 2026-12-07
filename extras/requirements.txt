@@ -1,0 +1,7 @@
+ifcopenshell
+ezdxf
+shapely
+openpyxl
+matplotlib
+numpy
+pillow

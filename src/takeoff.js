@@ -29,6 +29,7 @@ const ELEC_ORDER = ["downlight", "light", "extlight", "switch", "switch2", "outl
 const BY_OTHERS = { heatpump: "Heat pump installer supplies the unit; listed for wiring", heatpump_out: "Heat pump installer supplies the unit; listed for wiring", hwc: "Plumber supplies the cylinder; listed for wiring" };
 
 export function buildTakeoff(design, pack) {
+  if (!pack.takeoff) throw new Error("No take-off for the " + pack.name + " rules: the take-off names New Zealand products and standards, so it is available with the nz rules only.");
   const S = pack.setout;
   const H = S.heights;
   const { rooms, outer, walls, doors } = design.context;
@@ -400,7 +401,7 @@ export function buildTakeoff(design, pack) {
   checks.push({ trade: "All", text: "Every position is measured from the drawing. Confirm on site against the finished framing before cutting or drilling." });
 
   return {
-    pack: { id: pack.id, name: pack.name, sources: pack.sources },
+    pack: { id: pack.id, name: pack.name, sources: pack.sources, currency: pack.takeoff.currency, prices: pack.takeoff.prices },
     settings: { ceiling: S.ceiling, studSpacing: S.studSpacing, dwangSpacing: S.dwangSpacing, allowance: S.allowance, heights: H },
     setout: {
       electrical: elecRows.map(({ point, roomIndex, ...row }) => row),

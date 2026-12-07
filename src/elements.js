@@ -1,4 +1,4 @@
-// ArchLang plugin elements for a preliminary services (electrical + plumbing) layer.
+// ArchLang elements for a preliminary services (electrical + plumbing) layer.
 //
 //   mep <kind> at (x,y) [rot <deg>] [tag "<text>"]          a symbol
 //   mepline <kind> [label "<text>"] { (x,y) (x,y) ... }      a run (switching, pipe, drain)
@@ -7,6 +7,10 @@
 //
 // Symbols are drawn at a readable sheet size derived from the drawing's own pens, the
 // way ArchLang draws its fixtures, so they stay legible at any scale.
+//
+// Every element keeps ArchLang's contract for plugins: parse, resolve and render are pure,
+// bounds() and measures() report every coordinate for the range checks, drawCost() bounds
+// the drawing, and transform() carries the element into a placed component.
 import { registerElement } from "@chanmeng666/archlang";
 
 export const COLORS = {
@@ -68,6 +72,15 @@ function rotPt(c, p, deg) {
   const cs = Math.cos(a);
   const sn = Math.sin(a);
   return { x: c.x + p.x * cs - p.y * sn, y: c.y + p.x * sn + p.y * cs };
+}
+
+/** A symbol's rotation after a component's frame: follow the side that faces into the room. */
+function turnedRot(t, at, rot) {
+  const face = rotPt(at, { x: 0, y: 1000 }, rot);
+  const a = t.point(at);
+  const b = t.point(face);
+  const deg = (Math.atan2(-(b.x - a.x), b.y - a.y) * 180) / Math.PI;
+  return Math.round((((deg % 360) + 360) % 360) * 1e6) / 1e6;
 }
 
 /** Base symbol unit in model millimetres: a fixed share of the room-name font. */
@@ -302,8 +315,10 @@ export function servicesPlugins() {
       { x: r.at.x - 400, y: r.at.y - 400 },
       { x: r.at.x + 400, y: r.at.y + 400 },
     ],
+    measures: (r) => [r.at.x, r.at.y, r.rot],
     drawCost: () => 40,
     render: (r, ctx) => drawSymbol(r.symbol, r.at, r.rot, r.tag, ctx.sizes, r.label),
+    transform: (el, t) => ({ ...el, id: t.id, at: t.point(el.at), rot: turnedRot(t, el.at, el.rot) }),
   });
 
   const mepline = registerElement({
@@ -328,8 +343,10 @@ export function servicesPlugins() {
       return { kind: "mepline", id: ctx.id, run: n.run, label: n.label, points: n.points.map((p) => ctx.evalPt(p)), span: n.span };
     },
     bounds: (r) => r.points.map((p) => ({ ...p })),
+    measures: () => [],
     drawCost: (r) => 4 * r.points.length + 8,
     render: (r, ctx) => drawLine(r.run, r.points, r.label, ctx.sizes),
+    transform: (el, t) => ({ ...el, id: t.id, points: el.points.map((p) => t.point(p)) }),
   });
 
   const mepnote = registerElement({
@@ -353,7 +370,10 @@ export function servicesPlugins() {
       { x: r.at.x - 400, y: r.at.y - 250 },
       { x: r.at.x + 100 * r.value.length + 1400, y: r.at.y + 250 },
     ],
+    measures: (r) => [r.at.x, r.at.y],
     drawCost: () => 40,
+    // Text stays upright and reads left to right in any frame; only its anchor moves.
+    transform: (el, t) => ({ ...el, id: t.id, at: t.point(el.at) }),
     render(r, ctx) {
       const u = unit(ctx.sizes);
       const out = [];
@@ -395,7 +415,9 @@ export function servicesPlugins() {
       { x: Math.min(r.at.x, r.from.x) - 300, y: Math.min(r.at.y, r.from.y) - 200 },
       { x: Math.max(r.at.x, r.from.x) + 300, y: Math.max(r.at.y, r.from.y) + 200 },
     ],
+    measures: (r) => [r.at.x, r.at.y, r.from.x, r.from.y],
     drawCost: () => 12,
+    transform: (el, t) => ({ ...el, id: t.id, at: t.point(el.at), from: t.point(el.from) }),
     render(r, ctx) {
       const { w, h } = idBox(ctx.sizes, r.value);
       const color = r.color ?? COLORS.ink;

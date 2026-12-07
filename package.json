@@ -1,15 +1,54 @@
 {
   "name": "archlang-mep",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
-  "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+  "version": "0.1.0",
+  "private": true,
+  "description": "Preliminary electrical and plumbing sheets, setting-out schedules and a material take-off for ArchLang floor plans",
+  "keywords": [
+    "archlang",
+    "floor-plan",
+    "electrical",
+    "plumbing",
+    "mep",
+    "setting-out",
+    "take-off",
+    "quantity-takeoff",
+    "new-zealand"
+  ],
+  "license": "MIT",
+  "author": "bytesCaleb",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bytesCaleb/archlang-mep.git"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "homepage": "https://github.com/bytesCaleb/archlang-mep#readme",
+  "bugs": "https://github.com/bytesCaleb/archlang-mep/issues",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js",
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "archlang-mep": "src/cli.js"
+  },
+  "files": [
+    "src",
+    "examples",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test",
+    "example": "node src/cli.js examples/auckland-home.arch -o out/auckland-home"
+  },
+  "peerDependencies": {
+    "@chanmeng666/archlang": "^1.72.0"
+  },
   "dependencies": {
-    "@chanmeng666/archlang": "^1.71.1"
+    "fflate": "^0.8.2"
+  },
+  "devDependencies": {
+    "@chanmeng666/archlang": "^1.72.0"
   }
 }

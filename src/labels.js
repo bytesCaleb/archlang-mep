@@ -1,10 +1,7 @@
-// Setting-out sheets: the services sheets with every schedule row's number (E01, P01, ...)
-// beside its symbol, placed clear of walls, symbols and text.
-import { compile } from "@chanmeng666/archlang";
-import { servicesPlugins, unit, idBox, COLORS } from "./services-plugin.mjs";
-import { sheetSource } from "./sheet.mjs";
+// Setting-out numbers: each schedule row's number (E01, P01, ...) beside its symbol, placed
+// clear of walls, symbols and text, nearer its own point than any other.
+import { unit, idBox, COLORS } from "./elements.js";
 
-const plugins = servicesPlugins();
 const r0 = (n) => Math.round(n);
 const pt = (p) => "(" + r0(p.x) + "," + r0(p.y) + ")";
 
@@ -43,16 +40,18 @@ function segsCross(a, b, c, d) {
   return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
 }
 
-/** Statements that put each row's number beside its symbol on a sheet. */
-export function idStatements(src, statements, number, rows, walls) {
-  const base = compile(sheetSource(src, statements, number), { plugins, noCache: true });
-  if (base.errors.length) throw new Error(number + ": " + JSON.stringify(base.errors).slice(0, 500));
-  const sizes = base.scene.sizes;
+/**
+ * Statements that put each row's number beside its point, given the sheet already drawn
+ * without them. Rows need { id, at }; walls are the plan's resolved walls.
+ * Returns the statements and the numbers that found no clear spot.
+ */
+export function labelStatements(scene, rows, walls) {
+  const sizes = scene.sizes;
   const u = unit(sizes);
   const hard = [];
   const soft = [];
   const lines = [];
-  for (const n of base.scene.nodes) {
+  for (const n of scene.nodes) {
     const box = primBox(n.prim);
     if (n.layer === "annotations" || n.layer === "labels") {
       if (n.prim.t === "line") lines.push([n.prim.a, n.prim.b]);
@@ -104,6 +103,6 @@ export function idStatements(src, statements, number, rows, walls) {
     leaders.push([row.at, best.c]);
     out.push({ id: row.id, at: best.c, from: row.at, cost: best.cost });
   }
-  const stmts = out.map((x) => "mepid at " + pt(x.at) + " from " + pt(x.from) + " color " + JSON.stringify(COLORS.ink) + " " + JSON.stringify(x.id));
-  return { stmts, worst: out.filter((x) => x.cost >= 200).map((x) => x.id + ":" + Math.round(x.cost)) };
+  const statements = out.map((x) => "mepid at " + pt(x.at) + " from " + pt(x.from) + " color " + JSON.stringify(COLORS.ink) + " " + JSON.stringify(x.id));
+  return { statements, crowded: out.filter((x) => x.cost >= 200).map((x) => x.id) };
 }

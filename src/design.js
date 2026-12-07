@@ -6,8 +6,8 @@
 // This is a first pass for discussion with the trades. It does not size cables or pipes,
 // check falls or apply any standard in full.
 import { resolvePlan, doorSwing } from "@chanmeng666/archlang";
-import { SYMBOLS, LINES } from "./services-plugin.mjs";
-import { RULE_PACKS } from "./rules.mjs";
+import { SYMBOLS, LINES } from "./elements.js";
+import { RULE_PACKS } from "./rules.js";
 
 const EPS = 1;
 const r0 = (n) => Math.round(n);

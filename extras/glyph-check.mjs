@@ -1,5 +1,5 @@
 import { renderPngFromSvg } from "@chanmeng666/archlang";
-import { RULE_PACKS } from "./rules.mjs";
+import { RULE_PACKS } from "../src/rules.js";
 import { createHash } from "node:crypto";
 const c = RULE_PACKS.cn;
 const all = JSON.stringify([c.sources, c.circuits.names, c.tags, c.symbols, c.lines, c.fixtures, c.text.electricalNotes, c.text.plumbingNotes, c.text.electricalTitle, c.text.plumbingTitle, c.text.circuitHeading, c.text.fixturesHeading, c.text.toSewer, "个配电箱热水室外客厅餐厅卧室走廊厨房门厅卫生间露台三房示例检查井"]);
