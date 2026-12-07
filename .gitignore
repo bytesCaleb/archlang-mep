@@ -1,0 +1,10 @@
+node_modules/
+.venv/
+out/
+out-*/
+*.png
+*.pdf
+*.dxf
+*.ifc
+*.xlsx
+!docs/**/*.png

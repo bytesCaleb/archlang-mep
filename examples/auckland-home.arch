@@ -1,0 +1,64 @@
+plan "Auckland family home" {
+  units mm
+  grid 100
+  paper A3 landscape
+  scale 1:100
+  north up
+  dims auto all
+  schedule rooms
+  site { street south hemisphere south }
+  legend
+
+  room id=living at (0,0)      size 6000x4500 label "Living / Dining" uses living dining
+  room id=bed1   right-of living size 3200x4500 label "Bedroom 1" uses bedroom
+  room id=bed2   right-of bed1   size 2800x4500 label "Bedroom 2" uses bedroom
+  room id=hall   at (0,4500)   size 12000x1200 label "Hall" uses hall circulation
+  room id=kitchen at (0,5700)  size 3600x3900 label "Kitchen" uses kitchen
+  room id=entry  right-of kitchen size 2000x3900 label "Entry" uses entry
+  room id=bath   right-of entry  size 2600x3900 label "Bath" uses bath
+  room id=bed3   right-of bath   size 3800x3900 label "Bedroom 3" uses bedroom
+
+  walls from rooms exterior 200 partition 100 {
+    open between living and hall
+    open between kitchen and hall
+    open between entry and hall
+  }
+
+  door on entry.bottom at center width 1000 swing into entry
+  door sliding on living.top at center width 2400 slide left
+  door between hall and bed1 at 700 from start width 800 swing into bed1
+  door between hall and bed2 at 700 from start width 800 swing into bed2
+  door between hall and bath at 700 from start width 800 swing into bath
+  door between hall and bed3 at 700 from start width 800 swing into bed3
+
+  window on bed1.top width 1500
+  window on bed2.top width 1200
+  window on bed2.right width 1200
+  window on living.left width 1800
+  window on living.top at 900 from start width 1200
+  window on kitchen.left width 1200
+  window on bath.bottom width 600
+  window on bed3.bottom width 1500
+  window on bed3.right width 1200
+  furniture dining_table in living anchor right flush inset 600 size 1500x1800 rotate 90
+  furniture sofa in living anchor left flush size 900x2000 rotate 270
+  furniture coffee_table in living anchor left flush inset 1300 size 600x1000 rotate 270
+  furniture bed in bed1 anchor right flush size 2000x1500 rotate 90
+  furniture wardrobe in bed1 anchor bottom-right flush size 1800x600 rotate 180
+  furniture bed in bed2 anchor left flush size 2000x1500 rotate 270
+  furniture wardrobe in bed2 anchor top-left flush size 600x1200 rotate 270
+  furniture bed in bed3 anchor left flush size 2000x1500 rotate 270
+  furniture wardrobe in bed3 anchor top-right flush size 600x1200 rotate 90
+  furniture kitchen_sink in kitchen anchor bottom-right flush size 800x600
+  furniture stove against kitchen.bottom offset 1000 size 600x600
+  furniture counter against kitchen.bottom offset 400 size 600x600
+  furniture fridge in kitchen anchor top-left flush
+  furniture bathtub in bath anchor bottom flush size 1700x700
+  furniture wc in bath anchor right flush
+  furniture basin in bath anchor left flush
+
+  outdoor deck at (500,-2500) size 5000x2400 label "Deck"
+
+  title { project "Family home, Auckland" drawn_by "ArchLang demo" }
+}
+
