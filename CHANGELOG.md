@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `convert/`: read a floor-plan drawing (a vector PDF, a scan or a phone photo) into an
+  ArchLang plan, with the scripts that check it against the example house. Python, kept in the
+  repository and not part of the npm package.
+
 ## 0.1.0 (2026-12-07)
 
 First version.
