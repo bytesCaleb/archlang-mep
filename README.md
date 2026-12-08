@@ -10,7 +10,8 @@ materials for the electrician, the plumber and the builder.
 
 > **Preliminary, for discussion with the trades.** This is not a design and not a compliance
 > check. Electrical and plumbing work must be designed, done and certified by licensed
-> tradespeople. The rules are common practice and have not been checked against the
+> tradespeople. The New Zealand water supply and drainage follow the tables in NZBC G12 and
+> G13; the electrical rules are common practice and have not been checked against the
 > standards. archlang-mep is not part of ArchLang and is not reviewed by its maintainers.
 
 ![Electrical sheet for the example house](https://raw.githubusercontent.com/bytesCaleb/archlang-mep/main/docs/images/electrical-sheet.png)
@@ -189,6 +190,11 @@ which is why it comes with the `nz` rules only.
   are listed by opening width for sizing from NZS 3604 or the engineer.
 - **Linings**: GIB sheets of 2.88 m² net of openings, Aqualine in wet areas.
 
+On the plumbing sheet, sizes and falls are marked where they differ from the usual ones in
+the legend, and the access points carry the drain's depth:
+
+![Plumbing and drainage sheet for the example house](https://raw.githubusercontent.com/bytesCaleb/archlang-mep/main/docs/images/plumbing-sheet.png)
+
 ## In your own code
 
 ```js
@@ -229,8 +235,6 @@ reported for the range checks, a drawing cost, and a transform so they can sit i
 - Drain depths assume level ground. Give the council connection's depth so the fall fits it.
 - Supply pipes follow the walls on their shortest route; they do not avoid what hangs in the
   ceiling. Drains run round the outside of the house, not under it.
-- Chinese labels in PNG: ArchLang 1.72.0 and earlier draw a few characters (器, 具, ：, ；) as
-  empty boxes. The fix is in ArchLang and waits for its next release; SVG and PDF are fine.
 - Labour is not priced.
 
 ## Development

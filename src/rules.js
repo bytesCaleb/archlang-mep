@@ -6,8 +6,8 @@
 // G12/AS1 and G13/AS1-AS2) have been read from the documents themselves; every other value
 // is common practice written from memory and must be checked before it is relied on.
 //
-// The China pack avoids four characters (full-width colon and semicolon, 器 and 具): the
-// PNG export draws them as empty boxes even though the bundled CJK font has them.
+// The China pack avoids four characters (full-width colon and semicolon, 器 and 具), which
+// ArchLang 1.72.0 and earlier drew as empty boxes in PNG.
 
 const EN_SYMBOLS = {
   light: "Ceiling light",

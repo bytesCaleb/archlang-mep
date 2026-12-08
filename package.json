@@ -1,6 +1,6 @@
 {
   "name": "archlang-mep",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Preliminary electrical and plumbing sheets, setting-out schedules and a material take-off for ArchLang floor plans",
   "keywords": [
     "archlang",
@@ -42,12 +42,12 @@
     "example": "node src/cli.js examples/auckland-home.arch -o out/auckland-home"
   },
   "peerDependencies": {
-    "@chanmeng666/archlang": "^1.72.0"
+    "@chanmeng666/archlang": "^1.72.1"
   },
   "dependencies": {
     "fflate": "^0.8.2"
   },
   "devDependencies": {
-    "@chanmeng666/archlang": "^1.72.0"
+    "@chanmeng666/archlang": "^1.72.1"
   }
 }

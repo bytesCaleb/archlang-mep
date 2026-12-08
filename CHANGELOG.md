@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-08)
 
 - Supply pipes run along the walls in the ceiling space and drop to each outlet (or under
   the floor and rise, `waterPipes.route`), each sized for the outlets it serves. The cold main
@@ -30,6 +30,7 @@ Water supply and drainage are worked out from NZBC G12/AS1 and G13/AS1-AS2 (New 
   itself with `mep hwc`, `mep toby`, `mep sewer`, `mep gully` and `mep org`; the rest is worked out
   around them.
 - New symbols `tv`, `vent` and `org`, and the `tempered` run.
+- Needs ArchLang 1.72.1 or later, which draws every Chinese character in PNG.
 
 ## 0.1.0 (2026-12-07)
 
