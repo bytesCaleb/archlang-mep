@@ -3,18 +3,35 @@
 // plumbing/drainage. What goes where, and the words on the sheets, come from a rule pack
 // (rules.mjs): New Zealand, Australia, United States or China.
 //
-// This is a first pass for discussion with the trades. It does not size cables or pipes,
-// check falls or apply any standard in full.
+// This is a first pass for discussion with the trades. It does not size cables. Where the
+// pack has hot water and drainage rules (New Zealand: NZBC G12/AS1 and G13/AS1-AS2) it
+// sizes pipes and drains, sets falls and vents and places a tempering valve from their
+// tables; it applies no standard in full.
 import { resolvePlan, doorSwing } from "@chanmeng666/archlang";
-import { SYMBOLS, LINES } from "./elements.js";
+import { SYMBOLS, LINES, servicesPlugins } from "./elements.js";
 import { RULE_PACKS } from "./rules.js";
 
 const EPS = 1;
+// A plan reads with the services elements, so it can fix where some of them go.
+const PLAN_PLUGINS = servicesPlugins();
+// The symbols a plan may place itself: the design keeps them where the plan puts them.
+export const PIN_KINDS = ["hwc", "toby", "sewer", "gully", "org"];
 const r0 = (n) => Math.round(n);
 const pt = (p) => "(" + r0(p.x) + "," + r0(p.y) + ")";
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const add = (a, b, k = 1) => ({ x: a.x + b.x * k, y: a.y + b.y * k });
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const polyLen = (pts) => pts.slice(1).reduce((s, p, i) => s + dist(p, pts[i]), 0);
+
+/** The point a distance d along a polyline, or its far end. */
+function pointAlong(pts, d) {
+  for (let i = 1; i < pts.length; i++) {
+    const seg = dist(pts[i - 1], pts[i]);
+    if (seg > 0 && d <= seg) return add(pts[i - 1], { x: (pts[i].x - pts[i - 1].x) / seg, y: (pts[i].y - pts[i - 1].y) / seg }, d);
+    d -= seg;
+  }
+  return pts[pts.length - 1];
+}
 
 function has(r, ...uses) {
   return r.uses.some((u) => uses.includes(u));
@@ -58,7 +75,7 @@ function subtract(intervals, lo, hi) {
 }
 
 export function readPlan(src) {
-  const { ir, diagnostics } = resolvePlan(src);
+  const { ir, diagnostics } = resolvePlan(src, { plugins: PLAN_PLUGINS });
   const errors = diagnostics.filter((d) => d.severity === "error");
   if (!ir || errors.length) throw new Error("The plan does not compile: " + errors.map((e) => e.message).join("; "));
   const els = ir.elements;
@@ -77,13 +94,24 @@ export function readPlan(src) {
     .filter((e) => e.kind === "furniture" && e.at && e.size)
     .map((e) => ({ id: e.id, category: e.category, room: e.room, x: e.at.x, y: e.at.y, w: e.size.w, h: e.size.h }));
   const outdoor = els.filter((e) => e.kind === "outdoor");
-  return { ir, rooms, segs, doors: hosted("door"), openings: hosted("opening"), windows: hosted("window"), furniture, outdoor, site: ir.site };
+  // Services the plan places itself (see PIN_KINDS); any other services element is a mistake.
+  const placed = els.filter((e) => ["mep", "mepline", "mepnote", "mepid"].includes(e.kind));
+  const stray = placed.find((e) => e.kind !== "mep" || !PIN_KINDS.includes(e.symbol));
+  if (stray) throw new Error("A plan can place only " + PIN_KINDS.map((k) => "mep " + k).join(", ") + "; it has " + (stray.kind === "mep" ? "mep " + stray.symbol : stray.kind) + ".");
+  const pins = placed.map((e) => ({ kind: e.symbol, at: e.at, span: e.span }));
+  for (const k of ["hwc", "toby", "sewer", "org"]) {
+    if (pins.filter((p) => p.kind === k).length > 1) throw new Error("A plan can place one mep " + k + "; it has " + pins.filter((p) => p.kind === k).length + ".");
+  }
+  return { ir, rooms, segs, doors: hosted("door"), openings: hosted("opening"), windows: hosted("window"), furniture, outdoor, site: ir.site, pins };
 }
 
 export function designServices(src, pack = RULE_PACKS.nz) {
   const PW = pack.power;
   const T = pack.tags;
   const P = readPlan(src);
+  const pinOf = (kind) => P.pins.find((x) => x.kind === kind)?.at ?? null;
+  // Things the design changed or could not do as asked, for the report.
+  const warnings = [];
   const { rooms, segs, doors, openings, windows, furniture } = P;
   const inRoom = (p) => rooms.find((r) => p.x > r.x + EPS && p.x < r.x + r.w - EPS && p.y > r.y + EPS && p.y < r.y + r.h - EPS);
   const bbox = {
@@ -743,15 +771,27 @@ export function designServices(src, pack = RULE_PACKS.nz) {
     fixtures.push({ f: { category: "floor_drain" }, r, p, hot: false, cold: false, drain: "waste" });
   }
 
+  const hotRuns = [];
+  const discharges = [];
+  let drainage = null;
+  let hotWater = null;
   if (fixtures.length) {
+    const HW = pack.plumbing.hotWater ?? null;
+    const DR = pack.plumbing.drainage ?? null;
     const wet = { x: fixtures.reduce((s, x) => s + x.p.x, 0) / fixtures.length, y: fixtures.reduce((s, x) => s + x.p.y, 0) / fixtures.length };
     const hall = halls.sort((a, b) => Math.max(b.w, b.h) - Math.max(a.w, a.h))[0];
     const horiz = hall ? hall.w >= hall.h : bbox.x1 - bbox.x0 >= bbox.y1 - bbox.y0;
     const spine = hall ? (horiz ? hall.y + hall.h / 2 : hall.x + hall.w / 2) : horiz ? wet.y : wet.x;
-    const cAt = (s) => (horiz ? { x: s, y: spine - 110 } : { x: spine - 110, y: s });
-    const hAt = (s) => (horiz ? { x: s, y: spine + 110 } : { x: spine + 110, y: s });
+    // Cold, hot and tempered runs side by side along the spine.
+    const across = (s, off) => (horiz ? { x: s, y: spine + off } : { x: spine + off, y: s });
+    const cAt = (s) => across(s, -110);
+    const hAt = (s) => across(s, 110);
+    const tAt = (s) => across(s, 330);
+    const trunkOf = { hot: hAt, tempered: tAt };
     const coord = (p) => (horiz ? p.x : p.y);
+    const shift = (p, d) => (horiz ? { x: p.x + d, y: p.y } : { x: p.x, y: p.y + d });
     const toTrunk = (p, trunkPoint) => (horiz ? [p, { x: p.x, y: trunkPoint.y }] : [p, { x: trunkPoint.x, y: p.y }]);
+    const sizeLabel = (size) => (size ? String(size) : undefined);
 
     // Hot water cylinder: a free corner of a laundry, cupboard, bathroom, entry or hall,
     // nearest the wet fixtures, clear of furniture and of every door's swept leaf.
@@ -779,6 +819,12 @@ export function designServices(src, pack = RULE_PACKS.nz) {
         if (!hwc || score < hwc.score) hwc = { p, r, score };
       }
     }
+    const hwcPin = pinOf("hwc");
+    if (hwcPin) {
+      const r = inRoom(hwcPin);
+      if (!r) throw new Error("The plan's mep hwc at " + pt(hwcPin) + " is not inside a room.");
+      hwc = { p: hwcPin, r, score: 0 };
+    }
     if (hwc) {
       psym("hwc", hwc.p);
       esym("hwc", hwc.p);
@@ -792,48 +838,96 @@ export function designServices(src, pack = RULE_PACKS.nz) {
     let tobyAlong = streetH ? wet.x : wet.y;
     const frontDoorAt = front?.item.at;
     if (frontDoorAt && Math.abs((streetH ? frontDoorAt.x : frontDoorAt.y) - tobyAlong) < 900) tobyAlong += 1200;
-    const toby = streetH ? { x: tobyAlong, y: sideOut.face + sideOut.n.y * 3200 } : { x: sideOut.face + sideOut.n.x * 3200, y: tobyAlong };
+    const toby = pinOf("toby") ?? (streetH ? { x: tobyAlong, y: sideOut.face + sideOut.n.y * 3200 } : { x: sideOut.face + sideOut.n.x * 3200, y: tobyAlong });
     psym("toby", toby);
 
     // Cold main to the spine.
     const tobyTrunk = cAt(coord(toby));
     const mainCold = streetH === horiz ? [toby, tobyTrunk] : [toby, horiz ? { x: toby.x, y: tobyTrunk.y } : { x: tobyTrunk.x, y: toby.y }];
-    pline("cold", mainCold, undefined, { main: true });
+    pline("cold", mainCold, undefined, { main: true, size: HW?.cold.main });
 
+    // Hot water at fixtures for personal hygiene is held to 50 °C (G12/AS1 6.14.1), so with
+    // the pack's hot water rules and a cylinder they take tempered water through a tempering
+    // valve, and the kitchen and laundry take it straight from the cylinder. Each pipe is
+    // the pack's size for the fixture it serves (G12/AS1 Table 4).
+    const feedOf = (fx) => (HW && hwc && (HW.temperAll || HW.tempered.includes(fx.f.category)) ? "tempered" : "hot");
     const coldS = [coord(mainCold[mainCold.length - 1])];
-    const hotS = [];
+    const taps = { hot: [], tempered: [] };
     for (const fx of fixtures) {
-      const s = coord(fx.p);
       // Hot and cold sit either side of the fixture centre, along the wall it backs onto,
       // so they can be set out apart on that wall.
       const alongX = fx.wallAxis ? fx.wallAxis === "h" : horiz;
       if (fx.cold) {
         const p = alongX ? { x: fx.p.x - 70, y: fx.p.y } : { x: fx.p.x, y: fx.p.y - 70 };
-        pline("cold", toTrunk(p, cAt(coord(p))));
-        psym("cold_pt", p, 0, undefined, { fixture: fx.f.category });
+        pline("cold", toTrunk(p, cAt(coord(p))), undefined, { size: HW?.cold.branch });
+        psym("cold_pt", p, 0, undefined, { fixture: fx.f.category, size: HW?.cold.branch });
         coldS.push(coord(p));
       }
       if (fx.hot) {
         const p = alongX ? { x: fx.p.x + 70, y: fx.p.y } : { x: fx.p.x, y: fx.p.y + 70 };
-        pline("hot", toTrunk(p, hAt(coord(p))));
-        psym("hot_pt", p, 0, undefined, { fixture: fx.f.category });
-        hotS.push(coord(p));
+        const feed = feedOf(fx);
+        const size = HW ? HW.pipe[fx.f.category] ?? HW.pipe.kitchen_sink : undefined;
+        const branch = toTrunk(p, trunkOf[feed](coord(p)));
+        pline(feed, branch, sizeLabel(size), { size });
+        psym("hot_pt", p, 0, undefined, { fixture: fx.f.category, size, feed });
+        taps[feed].push({ fx, s: coord(p), size, run: polyLen(branch) + (pack.setout.plumbing.supply[fx.f.category] ?? 500) + 300 });
       }
     }
+    // The cylinder: cold in on one side, hot out on the other, and the tempering valve beside
+    // it on the hot side, after at least 1 m of copper and within 2 m of the outlet
+    // (G12/AS1 Figure 16 and Table 4).
+    const feeds = {};
     if (hwc) {
-      const hp = horiz ? { x: hwc.p.x + 120, y: hwc.p.y } : { x: hwc.p.x, y: hwc.p.y + 120 };
-      const cp = horiz ? { x: hwc.p.x - 120, y: hwc.p.y } : { x: hwc.p.x, y: hwc.p.y - 120 };
-      pline("hot", toTrunk(hp, hAt(coord(hp))));
-      pline("cold", toTrunk(cp, cAt(coord(cp))));
-      hotS.push(coord(hp));
+      // With a tempering valve, the hot side faces into the room so the valve has space.
+      const side = (taps.tempered.length && Math.sign(coord({ x: hwc.r.x + hwc.r.w / 2, y: hwc.r.y + hwc.r.h / 2 }) - coord(hwc.p))) || 1;
+      const hp = shift(hwc.p, side * 120);
+      const cp = shift(hwc.p, -side * 120);
+      pline("cold", toTrunk(cp, cAt(coord(cp))), undefined, { size: HW?.cold.spine });
       coldS.push(coord(cp));
+      if (taps.tempered.length) {
+        const valve = shift(hwc.p, side * (R + 280));
+        pline("hot", [hp, valve], undefined, { size: HW.pipe.toValve, copper: true });
+        psym("tv", valve);
+        const out = toTrunk(valve, tAt(coord(valve)));
+        const size = Math.max(...taps.tempered.map((t) => t.size));
+        pline("tempered", out, undefined, { size });
+        feeds.tempered = { s: coord(valve), run: Math.max(dist(hp, valve), HW.copperMin) + polyLen(out) };
+      }
+      if (taps.hot.length) {
+        const conn = toTrunk(hp, hAt(coord(hp)));
+        const size = HW ? Math.max(...taps.hot.map((t) => t.size)) : undefined;
+        pline("hot", conn, undefined, { size });
+        feeds.hot = { s: coord(hp), run: polyLen(conn) };
+      }
     }
-    pline("cold", [cAt(Math.min(...coldS)), cAt(Math.max(...coldS))]);
-    if (hotS.length > 1) pline("hot", [hAt(Math.min(...hotS)), hAt(Math.max(...hotS))]);
+    pline("cold", [cAt(Math.min(...coldS)), cAt(Math.max(...coldS))], undefined, { size: HW?.cold.spine });
+    // Hot and tempered runs along the spine: each side of the feed is sized for the largest
+    // fixture it serves, and each fixture's run from the cylinder is measured.
+    for (const feed of ["hot", "tempered"]) {
+      const list = taps[feed];
+      if (!list.length) continue;
+      const trunk = trunkOf[feed];
+      const f = feeds[feed];
+      const from = f ? f.s : Math.min(...list.map((t) => t.s));
+      for (const dir of [-1, 1]) {
+        const part = list.filter((t) => (t.s - from) * dir > 1);
+        if (!part.length) continue;
+        const end = dir < 0 ? Math.min(...part.map((t) => t.s)) : Math.max(...part.map((t) => t.s));
+        const size = HW ? Math.max(...part.map((t) => t.size)) : undefined;
+        pline(feed, [trunk(from), trunk(end)], sizeLabel(size), { size });
+      }
+      if (f) for (const t of list) hotRuns.push({ fixture: t.fx.f.category, room: t.fx.r.id, feed, length: Math.round(f.run + Math.abs(t.s - f.s) + t.run) });
+    }
+    // The relief valve drains run from the top of the cylinder down and out through the
+    // nearest outside wall: about that far, plus 1.8 m of drop and three bends (G12/AS1 6.7.2).
+    if (hwc && HW) {
+      const out = Math.min(hwc.p.x - outer.x0, outer.x1 - hwc.p.x, hwc.p.y - outer.y0, outer.y1 - hwc.p.y);
+      hotWater = { room: hwc.r.id, reliefLength: Math.round(out + 1800), reliefBends: 3 };
+    }
 
     // Drainage: each fixture straight out through the nearest outside wall, gully traps for
     // wastes, then a drain round the outside of the house to the boundary connection.
-    const OFF = 800;
+    const OFF = DR?.offset ?? 800;
     const ring = { x0: outer.x0 - OFF, y0: outer.y0 - OFF, x1: outer.x1 + OFF, y1: outer.y1 + OFF };
     const W = ring.x1 - ring.x0, H = ring.y1 - ring.y0, PER = 2 * (W + H);
     const sOf = (p) => {
@@ -860,66 +954,297 @@ export function designServices(src, pack = RULE_PACKS.nz) {
       ].map((f) => ({ ...f, d: f.d - (f.side === street ? 1500 : 0) })).sort((a, b) => a.d - b.d);
       exits.push({ fx, q: faces[0].q, side: faces[0].side });
     }
-    // Gully traps, where the pack uses them: one per cluster of wastes on the same side.
-    // Without them each waste runs straight out to the drain, like the WC.
+    // Routes along the drain line, from one point on it to another the shorter way round.
+    const ringPath = (a, b) => {
+      const fwd = (((b - a) % PER) + PER) % PER;
+      const dir = fwd <= PER - fwd ? 1 : -1;
+      const len = Math.min(fwd, PER - fwd);
+      const end = a + dir * len;
+      const turns = corners
+        .flatMap((c) => [c - PER, c, c + PER])
+        .filter((c) => (c - a) * dir > 1 && (end - c) * dir > 1)
+        .sort((x, y) => (x - y) * dir);
+      return { pts: [pOf(a), ...turns.map(pOf), pOf(end)], len };
+    };
+    // A symbol the plan places off the drain line is drawn on its nearest point.
+    const onRing = (p) =>
+      [
+        { x: clamp(p.x, ring.x0, ring.x1), y: ring.y0 },
+        { x: clamp(p.x, ring.x0, ring.x1), y: ring.y1 },
+        { x: ring.x0, y: clamp(p.y, ring.y0, ring.y1) },
+        { x: ring.x1, y: clamp(p.y, ring.y0, ring.y1) },
+      ].reduce((a, b) => (dist(p, b) < dist(p, a) ? b : a));
+    const snapped = (kind, p) => {
+      const q = onRing(p);
+      if (dist(p, q) > 300) warnings.push("The plan's mep " + kind + " at " + pt(p) + " is " + (dist(p, q) / 1000).toFixed(1) + " m off the drain line, which runs " + OFF + " mm out from the walls; it is drawn on the line.");
+      return q;
+    };
+
+    // Gully traps, where the pack uses them. The plan can place them (mep gully, mep org) and
+    // each waste goes to the nearest along the drain line; otherwise there is one per cluster
+    // of wastes on the same side. Without gully traps each waste runs straight out to the
+    // drain, like the WC.
+    const usesGullies = pack.plumbing.trap === "gully";
+    const gullyPins = P.pins.filter((x) => x.kind === "gully" || x.kind === "org");
+    if (gullyPins.length && !usesGullies) throw new Error("The " + pack.name + " rules have no gully traps, so the plan cannot place mep gully or mep org.");
+    const wastes = exits.filter((x) => x.fx.drain === "waste" && usesGullies);
     const gullies = [];
-    for (const ex of exits.filter((x) => x.fx.drain === "waste" && pack.plumbing.trap === "gully")) {
-      const g = gullies.find((g) => g.side === ex.side && dist(g.q, ex.q) < 1800);
-      if (g) g.members.push(ex);
-      else gullies.push({ side: ex.side, q: ex.q, members: [ex] });
+    if (gullyPins.length) {
+      for (const pin of gullyPins) gullies.push({ q: snapped(pin.kind, pin.at), members: [], placedOrg: pin.kind === "org" });
+      for (const ex of wastes) {
+        const s = sOf(ex.q);
+        gullies.reduce((a, b) => (ringPath(s, sOf(b.q)).len < ringPath(s, sOf(a.q)).len ? b : a)).members.push(ex);
+      }
+    } else {
+      for (const ex of wastes) {
+        const g = gullies.find((g) => g.side === ex.side && dist(g.q, ex.q) < 1800);
+        if (g) g.members.push(ex);
+        else gullies.push({ side: ex.side, q: ex.q, members: [ex] });
+      }
+      for (const g of gullies) g.q = pOf(g.members.reduce((t, m) => t + sOf(m.q), 0) / g.members.length);
+    }
+
+    // Each fixture's discharge pipe. With the pack's drainage rules it gets discharge units,
+    // a size and fall, and its own vent where G13/AS1 Table 5 asks for one (Tables 2, 4, 5
+    // and 6). A table column is read at the given fall or the next flatter one. Runs and
+    // symbols are drawn once the drain is laid out, so only unusual sizes are marked.
+    const capAt = (caps, fall) => {
+      const col = Object.keys(caps).map(Number).filter((n) => n >= fall).sort((a, b) => a - b)[0];
+      return col === undefined ? 0 : caps[col];
+    };
+    const sizeFor = (table, du, min, fall) => {
+      for (const size of Object.keys(table).map(Number).sort((a, b) => a - b)) if (size >= min && capAt(table[size], fall) >= du) return size;
+      return null;
+    };
+    const drainRuns = [];
+    const drainSyms = [];
+    function discharge(fx, route) {
+      const u = DR?.units[fx.f.category];
+      const h = pack.setout.plumbing.waste[fx.f.category];
+      const drop = (typeof h === "number" ? h : 0) + 300;
+      const soil = fx.drain === "soil";
+      const d = { fixture: fx.f.category, room: fx.r.id, du: u?.du ?? 0, length: Math.round(polyLen(route) + drop), route };
+      if (DR && u) {
+        d.fall = soil ? DR.wcFall : DR.pipeFall;
+        d.size = soil ? Math.max(DR.soilPipe, u.min) : sizeFor(DR.pipes, u.du, u.min, d.fall);
+        if (!d.size || capAt(DR.pipes[d.size], d.fall) < d.du) {
+          throw new Error("No discharge pipe in G13/AS1 Table 4 carries the " + (pack.fixtures[fx.f.category] ?? fx.f.category) + "'s " + d.du + " discharge units at 1:" + d.fall + "; set a steeper fall.");
+        }
+        const limit = soil ? DR.soilVentOver[d.size] : DR.wasteVentOver;
+        if (limit != null && d.length > limit) d.vent = "long";
+        else if (d.size === 32 && drop > 1500) d.vent = "drop";
+      }
+      drainRuns.push({ kind: soil ? "soil" : "waste", pts: route, size: d.size, fall: d.fall, drop });
+      fx.discharge = d;
+      discharges.push(d);
+      return d;
     }
     for (const g of gullies) {
-      const s = g.members.reduce((t, m) => t + sOf(m.q), 0) / g.members.length;
-      g.q = pOf(s);
-      psym("gully", g.q);
-      for (const m of g.members) {
-        const off = horizOf(m.side) ? { x: m.fx.p.x, y: m.q.y } : { x: m.q.x, y: m.fx.p.y };
-        pline("waste", [m.fx.p, off, g.q]);
+      g.du = 0;
+      for (const m of g.members) g.du += discharge(m.fx, [m.fx.p, ...ringPath(sOf(m.q), sOf(g.q)).pts]).du;
+      if (!g.members.length) warnings.push("The gully at " + pt(g.q) + " takes no waste; a gully trap needs at least one discharge pipe so its seal stays full (G13/AS2 3.3.1).");
+    }
+    const soilExits = exits.filter((x) => x.fx.drain === "soil" || !usesGullies);
+    const nodes = [
+      ...gullies.map((g) => (g.node = { q: g.q, du: g.du, gully: g })),
+      ...soilExits.map((x) => {
+        const d = discharge(x.fx, [x.fx.p, x.q]);
+        return { q: x.q, du: d.du, soil: x.fx.drain === "soil", discharge: d };
+      }),
+    ];
+    const totalDu = nodes.reduce((t, n) => t + n.du, 0);
+    const anySoil = nodes.some((n) => n.soil);
+
+    // Boundary connection: where the plan puts it (mep sewer), or on the street side clear of
+    // the toby.
+    let D;
+    let S;
+    const sewerPin = pinOf("sewer");
+    if (sewerPin) {
+      S = sewerPin;
+      D = onRing(S);
+    } else {
+      const streetRingPt = (t) => (streetH ? { x: t, y: street === "south" ? ring.y1 : ring.y0 } : { x: street === "east" ? ring.x1 : ring.x0, y: t });
+      const streetNodes = nodes.map((n) => n.q).filter((q) => (streetH ? Math.abs(q.y - streetRingPt(0).y) < 2 : Math.abs(q.x - streetRingPt(0).x) < 2));
+      let dAlong = streetNodes.length ? streetNodes.reduce((t, q) => t + (streetH ? q.x : q.y), 0) / streetNodes.length : streetH ? wet.x : wet.y;
+      const tobyT = streetH ? toby.x : toby.y;
+      if (Math.abs(dAlong - tobyT) < 1500) dAlong = tobyT + (dAlong >= tobyT ? 1500 : -1500);
+      const lo = streetH ? ring.x0 + 300 : ring.y0 + 300;
+      const hi = streetH ? ring.x1 - 300 : ring.y1 - 300;
+      dAlong = clamp(dAlong, lo, hi);
+      D = streetRingPt(dAlong);
+      S = add(D, sideOut.n, 2400);
+    }
+    const sD = sOf(D);
+    const toBoundary = dist(D, S);
+
+    // The drain: from the head on each side of D, the shorter way round, past every gully and
+    // WC on that side.
+    const sides = new Map();
+    for (const n of nodes) {
+      n.s = sOf(n.q);
+      const fwd = (((sD - n.s) % PER) + PER) % PER;
+      n.dir = fwd <= PER - fwd ? 1 : -1;
+      n.toD = Math.min(fwd, PER - fwd);
+      if (!sides.has(n.dir)) sides.set(n.dir, []);
+      sides.get(n.dir).push(n);
+    }
+    const legs = [];
+    for (const list of sides.values()) {
+      const headNode = list.reduce((a, b) => (b.toD > a.toD ? b : a));
+      if (headNode.toD < 1) continue;
+      legs.push({ path: ringPath(headNode.s, sD).pts, headNode, list, length: Math.round(headNode.toD), du: list.reduce((t, n) => t + n.du, 0), soil: list.some((n) => n.soil) });
+    }
+    // The fall: the pack's, or with the council connection's depth known, the steepest even
+    // fall that reaches it from the cover at the far head (G13/AS2 3.5). Drains are at least
+    // 100 mm where they take a WC (AS2 3.6.2), and sized for their load (AS2 Table 2).
+    const minSize = (soil) => Math.max(DR?.drainMin ?? 100, soil ? 100 : 80);
+    let fall = DR?.drainFall;
+    let connection = null;
+    if (DR && DR.connectionDepth != null) {
+      const run = Math.max(0, ...legs.map((l) => l.length)) + toBoundary;
+      connection = { depth: DR.connectionDepth, run: Math.round(run) };
+      let size = minSize(anySoil);
+      for (let i = 0; i < 3; i++) {
+        const room = DR.connectionDepth - (DR.cover + size);
+        const n = room > 0 ? Math.max(20, Math.ceil(run / room)) : Infinity;
+        const fits = Number.isFinite(n) ? sizeFor(DR.drains, totalDu, minSize(anySoil), n) : null;
+        if (!fits) {
+          connection.tooShallow = true;
+          fall = DR.drainFall;
+          break;
+        }
+        fall = n;
+        if (fits === size) break;
+        size = fits;
       }
     }
-    function horizOf(side) {
-      return side === "north" || side === "south";
+    for (const leg of legs) {
+      leg.fall = fall;
+      if (DR) {
+        leg.size = sizeFor(DR.drains, leg.du, minSize(leg.soil), fall);
+        if (!leg.size) throw new Error("No drain in G13/AS2 Table 2 carries " + leg.du + " discharge units at 1:" + fall + "; set a steeper fall.");
+        leg.headDepth = DR.cover + leg.size;
+        leg.endDepth = Math.round(leg.headDepth + leg.length / fall);
+      }
+      drainRuns.push({ kind: "drain", pts: leg.path, size: leg.size, fall });
     }
-    const soilExits = exits.filter((x) => x.fx.drain === "soil" || pack.plumbing.trap !== "gully");
-    for (const ex of soilExits) pline(ex.fx.drain === "soil" ? "soil" : "waste", [ex.fx.p, ex.q]);
+    const outSize = DR ? Math.max(sizeFor(DR.drains, totalDu, minSize(anySoil), fall) ?? 0, ...legs.map((l) => l.size)) : undefined;
+    const atD = DR ? Math.max(DR.cover + outSize, ...legs.map((l) => l.endDepth)) : null;
+    const atBoundary = DR ? Math.round(atD + toBoundary / fall) : null;
+    if (connection) {
+      connection.fall = fall;
+      connection.reached = atBoundary;
+      // At the steepest table fall the drain can still arrive short of a deep connection.
+      connection.extraDrop = !connection.tooShallow && fall === 20 ? Math.max(0, DR.connectionDepth - atBoundary) : 0;
+    }
 
-    // Boundary connection on the street side, clear of the toby.
-    const nodes = [...gullies.map((g) => g.q), ...soilExits.map((x) => x.q)];
-    const streetRingPt = (t) => (streetH ? { x: t, y: street === "south" ? ring.y1 : ring.y0 } : { x: street === "east" ? ring.x1 : ring.x0, y: t });
-    const streetNodes = nodes.filter((q) => (streetH ? Math.abs(q.y - streetRingPt(0).y) < 2 : Math.abs(q.x - streetRingPt(0).x) < 2));
-    let dAlong = streetNodes.length ? streetNodes.reduce((t, q) => t + (streetH ? q.x : q.y), 0) / streetNodes.length : streetH ? wet.x : wet.y;
-    const tobyT = streetH ? toby.x : toby.y;
-    if (Math.abs(dAlong - tobyT) < 1500) dAlong = tobyT + (dAlong >= tobyT ? 1500 : -1500);
-    const lo = streetH ? ring.x0 + 300 : ring.y0 + 300;
-    const hi = streetH ? ring.x1 - 300 : ring.y1 - 300;
-    dAlong = clamp(dAlong, lo, hi);
-    const D = streetRingPt(dAlong);
-    const S = add(D, sideOut.n, 2400);
-    const sD = sOf(D);
-    // Union of ring arcs from every node to D (shorter way round).
-    const arcs = [];
-    for (const q of nodes) {
-      const s = sOf(q);
-      let fwd = ((sD - s) % PER + PER) % PER;
-      if (fwd <= PER - fwd) arcs.push([s, s + fwd]);
-      else arcs.push([sD, sD + (PER - fwd)]);
+    // Access points (G13/AS2 5.7.4): where the legs join and the drain turns for the
+    // boundary, just inside the boundary, at every turn and along long straight runs. The
+    // head of each leg gets one too, except a gully trap on a branch under 2 m.
+    for (const leg of legs) {
+      const gullyHead = leg.headNode.gully;
+      if (DR && gullyHead && leg.length < 2000) gullyHead.tag = pack.text.depthTag(leg.headDepth);
+      else drainSyms.push(["io", gullyHead ? pointAlong(leg.path, 650) : leg.path[0], DR ? pack.text.depthTag(leg.headDepth) : undefined]);
+      for (const c of leg.path.slice(1, -1)) drainSyms.push(["io", c]);
     }
-    const norm = arcs.map(([a, b]) => [a, b]).sort((a, b) => a[0] - b[0]);
-    const merged = [];
-    for (const [a, b] of norm) {
-      const last = merged[merged.length - 1];
-      if (last && a <= last[1] + 1) last[1] = Math.max(last[1], b);
-      else merged.push([a, b]);
+    if (DR) {
+      if (legs.length) drainSyms.push(["io", D, pack.text.depthTag(atD)]);
+      if (toBoundary > DR.boundaryAccess + 200) drainSyms.push(["io", pointAlong([S, D], DR.boundaryAccess)]);
+      for (const pts of [...legs.map((l) => l.path), [D, S]]) {
+        for (let i = 1; i < pts.length; i++) {
+          const L = dist(pts[i - 1], pts[i]);
+          for (let k = DR.accessEvery; k < L - 1000; k += DR.accessEvery) drainSyms.push(["io", pointAlong([pts[i - 1], pts[i]], k)]);
+        }
+      }
     }
-    for (const [a, b] of merged) {
-      if (b - a < 1) continue;
-      const ordered = [pOf(a), ...[...corners.flatMap((c) => [c - PER, c, c + PER])].filter((c) => c > a + 1 && c < b - 1).sort((x, y) => x - y).map(pOf), pOf(b)];
-      pline("drain", ordered);
-      psym("io", ordered[0]);
-      for (const c of ordered.slice(1, -1)) psym("io", c);
+    // The gully nearest the boundary connection relieves an overflowing drain outside the
+    // house (G13/AS2 3.3.2), unless the plan names one (mep org).
+    const org = DR && gullies.length ? gullies.find((g) => g.placedOrg) ?? gullies.reduce((a, b) => (b.node.toD < a.node.toD ? b : a)) : null;
+    for (const g of gullies) drainSyms.push([g === org ? "org" : "gully", g.q, g.tag]);
+    // Vents. The main drain (the longest leg) takes an open vent a little below its head and a
+    // branch over the pack's length takes one sized for its load (G13/AS2 4.1 and 4.2, G13/AS1
+    // Table 6); each goes at the first clear spot within 10 m of the head. A WC needs its own
+    // vent on a branch without one, or on a drain flatter than 1:60 (G13/AS1 Table 5).
+    if (DR) {
+      const main = legs.length ? legs.reduce((a, b) => (b.length > a.length ? b : a)) : null;
+      for (const leg of legs) {
+        const size = leg === main ? DR.mainVent : leg.length > DR.branchVentOver ? DR.branchVent.find(([max]) => leg.du <= max)[1] : null;
+        if (!size) continue;
+        leg.vent = size;
+        const reach = Math.min(leg.length - 300, DR.branchVentOver - 500);
+        let at = pointAlong(leg.path, Math.min(600, leg.length / 2));
+        for (let d = 600; d <= reach; d += 150) {
+          const p = pointAlong(leg.path, d);
+          if (drainSyms.every(([, q]) => dist(p, q) >= 700)) {
+            at = p;
+            break;
+          }
+        }
+        drainSyms.push(["vent", at, String(size), { vent: leg === main ? "main" : "branch", size }]);
+      }
+      for (const leg of legs) {
+        for (const n of leg.list) if (n.soil && !n.discharge.vent && !leg.vent) n.discharge.vent = "branch";
+      }
+      for (const n of nodes) if (n.soil && !n.discharge.vent && fall > 60) n.discharge.vent = "flat";
+      for (const d of discharges.filter((x) => x.vent)) {
+        d.ventSize = DR.fixtureVent[d.size];
+        drainSyms.push(["vent", pointAlong(d.route, 400), String(d.ventSize), { vent: "fixture", size: d.ventSize }]);
+      }
     }
-    pline("drain", [D, S], pack.text.toSewer);
-    psym("sewer", S);
+    // A short run to the sewer leaves no room for its name; the legend names the connection.
+    const toSewer = { kind: "drain", pts: [D, S], size: outSize, fall, sewer: toBoundary >= 2000 };
+    drainRuns.push(toSewer);
+
+    // Each kind's usual size and fall goes in the legend; runs that differ are marked.
+    const typical = {};
+    if (DR) {
+      for (const kind of ["waste", "soil", "drain"]) {
+        const tally = new Map();
+        for (const r of drainRuns.filter((x) => x.kind === kind && x.size)) {
+          const key = pack.text.pipeLabel(r.size, r.fall);
+          tally.set(key, (tally.get(key) ?? 0) + polyLen(r.pts));
+        }
+        if (tally.size) typical[kind] = [...tally].sort((a, b) => b[1] - a[1])[0][0];
+      }
+    }
+    for (const r of drainRuns) {
+      const mark = r.size && pack.text.pipeLabel(r.size, r.fall) !== typical[r.kind] ? pack.text.pipeLabel(r.size, r.fall) : null;
+      const label = r.sewer ? pack.text.toSewer + (mark ? ", " + mark : "") : mark ?? undefined;
+      pline(r.kind, r.pts, label, { size: r.size, fall: r.fall, drop: r.drop });
+    }
+    // A symbol's tag sits below it, or above where a run leaves it downwards.
+    const runsBelow = (p, dir) =>
+      drainRuns.some((r) =>
+        r.pts.some((b, i) => {
+          const a = r.pts[i - 1];
+          if (!a || Math.abs(a.x - b.x) > 1 || Math.abs(a.x - p.x) > 1) return false;
+          const lo = Math.min(a.y, b.y);
+          const hi = Math.max(a.y, b.y);
+          return dir > 0 ? hi > p.y + 10 && lo <= p.y + 1 : lo < p.y - 10 && hi >= p.y - 1;
+        }),
+      );
+    const tagTurn = (p, tag) => (tag && runsBelow(p, 1) && !runsBelow(p, -1) ? 180 : 0);
+    const sewerTag = DR ? pack.text.depthTag(atBoundary) : undefined;
+    for (const [kind, p, tag, meta] of drainSyms) psym(kind, p, tagTurn(p, tag), tag, meta);
+    psym("sewer", S, tagTurn(S, sewerTag), sewerTag);
+    for (const d of discharges) delete d.route;
+    if (DR) {
+      drainage = {
+        du: totalDu,
+        size: outSize,
+        fall,
+        headDepth: Math.min(...legs.map((l) => l.headDepth), atD),
+        boundaryDepth: atBoundary,
+        legs: legs.map((l) => ({ length: l.length, du: l.du, size: l.size, fall: l.fall, headDepth: l.headDepth, endDepth: l.endDepth, vent: l.vent ?? null })),
+        overflowGully: !!org,
+        typical,
+        connection,
+        offset: OFF,
+        trenchBottom: atD + DR.bedding,
+        trenchEdge: Math.round(OFF - (outSize + 200) / 2),
+      };
+    }
   }
 
   // ---------------------------------------------------------------- legends and schedules
@@ -943,6 +1268,7 @@ export function designServices(src, pack = RULE_PACKS.nz) {
     }
     y = top;
     for (const row of extra) {
+      if (row.gap) y += ROW * 0.6;
       list.push("mepnote at " + pt({ x: colB, y }) + (row.bold ? " bold " : " ") + JSON.stringify(row.text));
       y += ROW * (row.bold ? 1.3 : 1);
     }
@@ -961,10 +1287,26 @@ export function designServices(src, pack = RULE_PACKS.nz) {
   legend(E, pack.text.electricalTitle, used.e, used.el, schedule, pack.text.electricalNotes);
   const fxCount = new Map();
   for (const fx of fixtures) fxCount.set(fx.f.category, (fxCount.get(fx.f.category) ?? 0) + 1);
-  const fxRows = [
-    { text: pack.text.fixturesHeading, bold: true },
-    ...[...fxCount].map(([k, n]) => ({ text: pack.text.count(n, pack.fixtures[k] ?? k.replace(/_/g, " ")) })),
-  ];
+  const fxRows = [{ text: pack.text.fixturesHeading, bold: true }];
+  for (const [k, n] of fxCount) {
+    const du = pack.plumbing.drainage?.units[k]?.du;
+    fxRows.push({ text: pack.text.count(n, pack.fixtures[k] ?? k.replace(/_/g, " ")) + (du ? pack.text.unitsEach(du, n) : "") });
+  }
+  const hotRules = pack.plumbing.hotWater;
+  if (hotRules && hotRuns.length) {
+    fxRows.push(
+      ...pack.text.hotWaterRows({
+        longest: Math.max(...hotRuns.map((r) => r.length)),
+        limit: hotRules.maxRun,
+        tempered: hotRuns.some((r) => r.feed === "tempered"),
+        temperAll: hotRules.temperAll,
+        maxTemp: hotRules.maxTemp,
+        supplyName: hotRules.supplies[hotRules.supply].name,
+        cold: hotRules.cold,
+      }),
+    );
+  }
+  if (drainage) fxRows.push(...pack.text.drainageRows(drainage));
   legend(Pl, pack.text.plumbingTitle, used.p, used.pl, fxRows, pack.text.plumbingNotes);
 
   return {
@@ -973,7 +1315,13 @@ export function designServices(src, pack = RULE_PACKS.nz) {
     pack: pack.id,
     points,
     runs,
-    fixtures: fixtures.map((x) => ({ category: x.f.category, room: x.r.id, p: x.p, drain: x.drain, hot: x.hot, cold: x.cold })),
+    fixtures: fixtures.map((x) => ({ category: x.f.category, room: x.r.id, p: x.p, drain: x.drain, hot: x.hot, cold: x.cold, size: x.discharge?.size ?? null })),
+    hotRuns,
+    hotWater,
+    discharges,
+    drainage,
+    warnings,
+    pinSpans: P.pins.map((x) => x.span),
     context: { rooms, outer, bbox, walls: P.ir.walls, doors, windows, openings, north: P.ir.north ?? "up", lightingRole: Object.fromEntries(rooms.map((r) => [r.id, lightingCircuit(r)])) },
     summary: {
       lights: [...lights.values()].flat().length,

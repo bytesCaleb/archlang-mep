@@ -78,6 +78,8 @@ export function compileSheet(source, name = "sheet") {
  * clear spot.
  */
 export function buildSheets(src, design, takeoff = null) {
+  // Symbols the plan placed itself are drawn by the design where it put them.
+  src = withoutPins(src, design.pinSpans);
   const sheets = [];
   for (const [name, number, statements] of [
     ["electrical", "E-01", design.electrical],
@@ -103,4 +105,11 @@ export function buildSheets(src, design, takeoff = null) {
     sheets.push({ name, number, source, result: compileSheet(source, name), crowded });
   }
   return sheets;
+}
+
+/** The plan without the services symbols it places itself (spans from readPlan). */
+export function withoutPins(src, spans = []) {
+  let s = src;
+  for (const { start, end } of [...spans].sort((a, b) => b.start - a.start)) s = s.slice(0, start) + s.slice(end);
+  return s;
 }

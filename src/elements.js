@@ -22,6 +22,7 @@ export const COLORS = {
   board: "#111827",
   cold: "#2563eb",
   hot: "#dc2626",
+  tempered: "#ea580c",
   waste: "#92400e",
   drain: "#78350f",
   ink: "#1f2937",
@@ -45,13 +46,16 @@ export const SYMBOLS = {
   board: { color: COLORS.board, name: "Switchboard" },
   meter: { color: COLORS.board, name: "Meter box (exterior)" },
   hwc: { color: COLORS.hot, name: "Hot water cylinder" },
+  tv: { color: COLORS.tempered, name: "Tempering valve" },
   toby: { color: COLORS.cold, name: "Water toby / meter at boundary" },
   cold_pt: { color: COLORS.cold, name: "Cold water point" },
   hot_pt: { color: COLORS.hot, name: "Hot water point" },
   waste_pt: { color: COLORS.waste, name: "Waste outlet" },
   gully: { color: COLORS.drain, name: "Gully trap" },
+  org: { color: COLORS.drain, name: "Overflow relief gully" },
   floordrain: { color: COLORS.drain, name: "Floor waste" },
   io: { color: COLORS.drain, name: "Inspection opening" },
+  vent: { color: COLORS.drain, name: "Vent pipe, size in mm beside it" },
   sewer: { color: COLORS.drain, name: "Sewer connection at boundary" },
 };
 
@@ -59,6 +63,7 @@ export const LINES = {
   switching: { color: COLORS.light, dash: [3, 2], weight: 0.9, name: "Switching link" },
   cold: { color: COLORS.cold, weight: 1.6, name: "Cold water supply" },
   hot: { color: COLORS.hot, weight: 1.6, name: "Hot water supply" },
+  tempered: { color: COLORS.tempered, dash: [7, 1.5], weight: 1.6, name: "Tempered hot water (50 °C max)" },
   waste: { color: COLORS.waste, dash: [4, 2], weight: 1.4, name: "Waste pipe (40/50)" },
   soil: { color: COLORS.drain, dash: [6, 2], weight: 2.2, name: "WC soil pipe (100)" },
   drain: { color: COLORS.drain, dash: [8, 3], weight: 2.6, name: "Sanitary drain (100)" },
@@ -104,7 +109,7 @@ function layerFor(kind) {
   if (kind === "data") return "E-COMM";
   if (kind === "smoke") return "E-FIRE";
   if (["fan", "heatpump", "heatpump_out"].includes(kind)) return "M-HVAC";
-  if (["gully", "floordrain", "io", "sewer"].includes(kind)) return "P-SANR";
+  if (["gully", "org", "floordrain", "io", "vent", "sewer"].includes(kind)) return "P-SANR";
   return "P-DOMW";
 }
 
@@ -206,6 +211,10 @@ export function drawSymbol(kind, at, rot, tag, sizes, glyph) {
       stroke({ t: "circle", center: at, r: u * 1.1 });
       centred("HWC", 0.45);
       break;
+    case "tv":
+      fill({ t: "polygon", pts: rect(u * 1.3, u * 0.8) }, "#ffffff");
+      centred("TV", 0.42);
+      break;
     case "toby":
       stroke({ t: "polygon", pts: rect(u * 1.1, u * 1.1) });
       centred("T", 0.55);
@@ -221,6 +230,10 @@ export function drawSymbol(kind, at, rot, tag, sizes, glyph) {
       stroke({ t: "circle", center: at, r: u * 0.62 });
       centred("GT", 0.45);
       break;
+    case "org":
+      fill({ t: "circle", center: at, r: u * 0.8 }, "#ffffff");
+      centred("ORG", 0.38);
+      break;
     case "floordrain": {
       const r = u * 0.45;
       stroke({ t: "circle", center: at, r });
@@ -232,6 +245,10 @@ export function drawSymbol(kind, at, rot, tag, sizes, glyph) {
     }
     case "io":
       fill({ t: "polygon", pts: rect(u * 0.6, u * 0.6) });
+      break;
+    case "vent":
+      stroke({ t: "circle", center: at, r: u * 0.45 });
+      centred("V", 0.45);
       break;
     case "sewer":
       stroke({ t: "circle", center: at, r: u * 0.62 });

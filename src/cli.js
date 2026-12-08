@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { renderPng, toPdf, toDxf } from "@chanmeng666/archlang";
-import { planServices, RULE_PACKS, takeoffWorkbook } from "./index.js";
+import { planServices, RULE_PACKS, takeoffWorkbook, describeSettings } from "./index.js";
 
 const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 const FORMATS = ["svg", "png", "pdf", "dxf"];
@@ -15,6 +15,8 @@ New Zealand rules, setting-out sheets, schedules and a material take-off.
 
 Options:
   -r, --rules <id>       rule set: ${Object.keys(RULE_PACKS).join(", ")} (default nz)
+  -s, --settings <file>  the job's choices as JSON: supply, falls, cover, sizes,
+                         connection depth (nz rules; see the README)
   -o, --out <dir>        output folder (default ./<plan>-mep)
   -f, --formats <list>   drawing formats, comma-separated: ${FORMATS.join(",")} (default all)
   -h, --help             show this help
@@ -40,6 +42,7 @@ try {
     allowPositionals: true,
     options: {
       rules: { type: "string", short: "r", default: "nz" },
+      settings: { type: "string", short: "s" },
       out: { type: "string", short: "o" },
       formats: { type: "string", short: "f", default: FORMATS.join(",") },
       help: { type: "boolean", short: "h" },
@@ -74,13 +77,22 @@ try {
 const stem = basename(planPath, extname(planPath));
 const outDir = resolve(opt.out ?? stem + "-mep");
 
+let settings = null;
+if (opt.settings) {
+  try {
+    settings = JSON.parse(readFileSync(resolve(opt.settings), "utf8"));
+  } catch (e) {
+    fail("cannot read settings " + opt.settings + ": " + e.message);
+  }
+}
+
 let built;
 try {
-  built = planServices(src, { rules: opt.rules });
+  built = planServices(src, { rules: opt.rules, settings });
 } catch (e) {
   fail(e.message, 1);
 }
-const { pack, takeoff, sheets } = built;
+const { pack, design, takeoff, sheets } = built;
 mkdirSync(outDir, { recursive: true });
 const written = [];
 const write = (name, data) => {
@@ -106,10 +118,12 @@ if (takeoff) {
 }
 
 const lines = ["Rules: " + pack.name + " (" + pack.sources + ")", "Wrote " + written.length + " files to " + outDir + ":"];
+if (settings) lines.splice(1, 0, "Settings: " + describeSettings(settings).join(", "));
 for (const name of written) lines.push("  " + name);
 if (takeoff) lines.push("Setting-out points: " + takeoff.setout.electrical.length + " electrical, " + takeoff.setout.plumbing.length + " plumbing.");
 else lines.push("No setting-out sheets or take-off: they are available with the nz rules only.");
 for (const sheet of sheets) {
   if (sheet.crowded?.length) lines.push("Check " + sheet.name + ": numbers " + sheet.crowded.join(", ") + " sit close to other marks.");
 }
+for (const w of design.warnings) lines.push("Note: " + w);
 process.stdout.write(lines.join("\n") + "\n");

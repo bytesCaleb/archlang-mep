@@ -147,20 +147,23 @@ export function buildTakeoff(design, pack) {
 
   // ---------------------------------------------------------------- plumbing setting-out
   const fxName = (k) => pack.fixtures[k] ?? k.replace(/_/g, " ");
+  const ventName = (p) =>
+    p.vent === "fixture" ? "Fixture vent " + p.size + " mm or air admittance valve" : (p.vent === "main" ? "Main drain vent " : "Branch drain vent ") + p.size + " mm, open to air";
   const plumbRows = [];
   for (const p of design.points.filter((x) => x.trade === "plumbing")) {
     const loc = locate(p.p);
     const r = loc.room;
     let height = null;
-    let item = pack.symbols[p.kind] ?? p.kind;
+    let item = p.kind === "vent" ? ventName(p) : pack.symbols[p.kind] ?? p.kind;
     if (p.kind === "cold_pt" || p.kind === "hot_pt") {
       height = S.plumbing.supply[p.fixture] ?? 500;
-      item += " - " + fxName(p.fixture);
+      item = (p.feed === "tempered" ? pack.text.temperedPoint ?? item : item) + " - " + fxName(p.fixture);
     } else if (p.kind === "floordrain" || p.kind === "hwc") height = "floor";
-    else height = "ground";
+    else if (!r) height = "ground";
     let where;
     if (!r) where = outsideRow(loc.face, "Site");
     else if (height === "floor") where = planRow(r, p.p, "Floor");
+    else if (p.kind === "tv") where = planRow(r, p.p, "Beside cylinder");
     else where = wallRow(r, p.p);
     plumbRows.push({ room: r ? r.label : "Outside", roomIndex: r ? roomOrder.get(r.id) : 99, item, circuit: null, ...where, height, point: p, at: p.p });
   }
@@ -169,7 +172,7 @@ export function buildTakeoff(design, pack) {
     if (fx.category === "floor_drain") continue;
     const r = rooms.find((x) => x.id === fx.room);
     const h = S.plumbing.waste[fx.category] ?? 400;
-    const name = (fx.drain === "soil" ? pack.lines.soil : pack.lines.waste) + " - " + fxName(fx.category);
+    const name = (fx.drain === "soil" ? pack.lines.soil : pack.lines.waste) + (fx.size ? " " + fx.size + " mm" : "") + " - " + fxName(fx.category);
     const where = h === "floor" ? planRow(r, fx.p, "Floor") : h === "sink" ? { surface: "Under sink", from: "-", along: null, across: null } : wallRow(r, fx.p);
     plumbRows.push({ room: r.label, roomIndex: roomOrder.get(r.id), item: name, circuit: null, ...where, height: h === "sink" ? null : h, point: null, at: fx.p, wasteOutlet: true });
   }
@@ -237,45 +240,66 @@ export function buildTakeoff(design, pack) {
   }
 
   // ---------------------------------------------------------------- plumbing materials
+  // Pipe by kind and size, measured along the drawn runs, with the rise to each outlet and
+  // the drop from each waste.
   const plumbLines = [];
-  const pipe = new Map();
-  const bends = new Map();
-  const addPipe = (key, mm) => pipe.set(key, (pipe.get(key) ?? 0) + mm);
-  for (const run of design.runs.filter((x) => x.trade === "plumbing")) {
-    const key = run.kind === "cold" && run.main ? "cold-main" : run.kind;
-    addPipe(key, polyLen(run.pts));
-    bends.set(key, (bends.get(key) ?? 0) + Math.max(0, run.pts.length - 2));
-  }
-  // Rises from under the floor to each outlet.
-  for (const row of plumbRows) {
-    if (!row.point) continue;
-    if (row.point.kind === "cold_pt") addPipe("cold", (row.height ?? 0) + 300);
-    if (row.point.kind === "hot_pt") addPipe("hot", (row.height ?? 0) + 300);
-  }
-  const PIPE_NAMES = {
-    "cold-main": pack.lines.cold + " - main from boundary (20 mm assumed)",
-    cold: pack.lines.cold + " (16 mm assumed)",
-    hot: pack.lines.hot + " (16 mm assumed)",
-    waste: pack.lines.waste,
-    soil: pack.lines.soil,
-    drain: pack.lines.drain,
+  const pipes = new Map();
+  const addPipe = (kind, size, mm, flags = {}, turns = 0) => {
+    const key = [kind, size ?? "", flags.main ? "main" : "", flags.copper ? "copper" : ""].join("|");
+    const it = pipes.get(key) ?? { kind, size, main: !!flags.main, copper: !!flags.copper, mm: 0, bends: 0 };
+    it.mm += mm;
+    it.bends += turns;
+    pipes.set(key, it);
   };
-  for (const key of ["cold-main", "cold", "hot", "waste", "soil", "drain"]) {
-    if (!pipe.has(key)) continue;
-    plumbLines.push({ group: "Pipe", item: PIPE_NAMES[key], qty: up((pipe.get(key) / 1000) * (1 + S.allowance.pipe)), unit: "m", note: "Measured route plus " + Math.round(S.allowance.pipe * 100) + "% allowance" });
+  for (const run of design.runs.filter((x) => x.trade === "plumbing")) addPipe(run.kind, run.size, polyLen(run.pts) + (run.drop ?? 0), run, Math.max(0, run.pts.length - 2));
+  for (const row of plumbRows) {
+    const p = row.point;
+    if (p && (p.kind === "cold_pt" || p.kind === "hot_pt")) addPipe(p.kind === "cold_pt" ? "cold" : p.feed ?? "hot", p.size, (row.height ?? 0) + 300);
   }
-  for (const key of ["cold-main", "cold", "hot", "waste", "soil", "drain"]) {
-    if (bends.get(key)) plumbLines.push({ group: "Fittings", item: "Bend / elbow - " + PIPE_NAMES[key], qty: bends.get(key), unit: "ea", note: "One per change of direction on the drawing" });
+  const hw = pack.plumbing.hotWater;
+  const KINDS = ["cold", "hot", "tempered", "waste", "soil", "drain"];
+  const pipeName = (it) => {
+    if (it.copper) return "Copper pipe " + it.size + " mm - cylinder to tempering valve";
+    const base = (pack.lines[it.kind] ?? it.kind) + (it.main ? " - main from boundary" : "");
+    return it.size ? base + ", " + it.size + " mm" : base;
+  };
+  const pipeList = [...pipes.values()].sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || b.main - a.main || a.copper - b.copper || (b.size ?? 0) - (a.size ?? 0));
+  for (const it of pipeList) {
+    const mm = it.copper && hw ? Math.max(it.mm, hw.copperMin) : it.mm;
+    const note = it.copper ? "At least 1 m of copper before the valve (G12/AS1 Figure 16)" : "Measured route plus " + Math.round(S.allowance.pipe * 100) + "% allowance";
+    plumbLines.push({ group: "Pipe", item: pipeName(it), qty: up((mm / 1000) * (1 + S.allowance.pipe)), unit: "m", note });
   }
+  for (const it of pipeList) if (it.bends) plumbLines.push({ group: "Fittings", item: "Bend / elbow - " + pipeName(it), qty: it.bends, unit: "ea", note: "One per change of direction on the drawing" });
   const supplyPoints = plumbRows.filter((r) => r.point && (r.point.kind === "cold_pt" || r.point.kind === "hot_pt")).length;
   plumbLines.push({ group: "Fittings", item: "Tee off the main run", qty: supplyPoints, unit: "ea", note: "One per supply point" });
   plumbLines.push({ group: "Fittings", item: "Isolating valve / tap connector", qty: supplyPoints, unit: "ea", note: "One per hot or cold point" });
+  const FITTING_NOTES = {
+    toby: "Usually supplied by the water supplier",
+    tv: (hw ? "At least " + hw.valveMin + " mm; " : "") + "within 2 m of the cylinder outlet (G12/AS1 Table 4 Note 3)",
+    org: "Dish top at least 150 mm below the lowest fixture's overflow (G13/AS2 3.3.2)",
+    vent: "Length to suit; ends outside, clear of openings (G13/AS1 5.7)",
+  };
   const pCount = new Map();
   for (const row of plumbRows) {
     if (!row.point || row.point.kind === "cold_pt" || row.point.kind === "hot_pt") continue;
-    count(pCount, pack.symbols[row.point.kind] ?? row.point.kind, "ea");
+    count(pCount, row.item, "ea", FITTING_NOTES[row.point.kind] ?? "");
   }
-  for (const it of pCount.values()) plumbLines.push({ group: "Fittings", ...it, note: it.item === pack.symbols.toby ? "Usually supplied by the water supplier" : "" });
+  for (const it of pCount.values()) plumbLines.push({ group: "Fittings", ...it });
+  const valves = design.points.filter((p) => p.kind === "tv").length;
+  if (valves) plumbLines.push({ group: "Fittings", item: "Non-return valve - tempering valve inlets", qty: 2 * valves, unit: "ea", note: "Hot and cold inlets; may be built into the valve (G12/AS1 Table 8B Note 2)" });
+  // What the cylinder itself needs (G12/AS1 6.2 to 6.11).
+  const cyl = design.hotWater;
+  if (hw && cyl) {
+    const valved = hw.supply !== "header-tank";
+    plumbLines.push({ group: "Cylinder", item: hw.supplies[hw.supply].kit, qty: 1, unit: "set", note: "Valves to NZS 4608 (G12/AS1 Table 6), easy to reach (6.6.5)" });
+    if (valved) {
+      plumbLines.push({ group: "Cylinder", item: "Temperature/pressure relief valve", qty: 1, unit: "ea", note: "Often fitted to the cylinder; probe in the top 20% (G12/AS1 6.4.1, 6.6.5)" });
+      plumbLines.push({ group: "Cylinder", item: "Copper relief valve drain, 20 mm", qty: up((cyl.reliefLength / 1000) * (1 + S.allowance.pipe)), unit: "m", note: "Continuous fall to a visible outlet; metres plus bends at most " + hw.reliefLimit + " (G12/AS1 6.7.2)" });
+    }
+    plumbLines.push({ group: "Cylinder", item: "Safe tray with 40 mm drain", qty: 1, unit: "ea", note: "G12/AS1 6.11.3 a and 5.2.3" });
+    plumbLines.push({ group: "Cylinder", item: "Cylinder drain: isolating valve and cap", qty: 1, unit: "ea", note: "For cylinders over 45 litres (G12/AS1 6.11.3 c)" });
+    plumbLines.push({ group: "Cylinder", item: "Seismic restraint: straps and 50x50 blocking", qty: 1, unit: "set", note: "Cylinders of 90 to 360 litres (G12/AS1 6.11.4, Figure 14)" });
+  }
 
   // ---------------------------------------------------------------- carpentry materials
   const carpLines = [];
@@ -397,7 +421,63 @@ export function buildTakeoff(design, pack) {
   }
   checks.push({ trade: "Carpentry", text: "Lintel sizes depend on the roof load and span: take them from NZS 3604 or the engineer's drawings." });
   checks.push({ trade: "Electrical", text: "Cable lengths are estimated along a rectangular route from the switchboard. The electrician chooses cable type, size and protection, and certifies the work." });
-  checks.push({ trade: "Plumbing", text: "Pipe sizes (20 mm main, 16 mm branches) are assumptions. Falls, venting and drain sizes are set by the plumber and drainlayer and need consent." });
+  if (hw) {
+    checks.push({ trade: "Plumbing", text: "Hot pipe sizes are the smallest G12/AS1 Table 4 allows for a cylinder on " + hw.supplies[hw.supply].name + ". Cold sizes (" + hw.cold.main + " mm main, " + hw.cold.branch + " mm branches) are assumed. Check both against the flows in G12/AS1 Table 3." });
+    for (const r of design.hotRuns.filter((x) => x.length > hw.maxRun)) {
+      checks.push({ trade: "Plumbing", text: "The hot run to the " + fxName(r.fixture) + " in " + roomLabel(r.room) + " is about " + (r.length / 1000).toFixed(1) + " m, over the " + hw.maxRun / 1000 + " m G12/AS1 Table 4 is based on: size it for flow or move the cylinder closer." });
+    }
+    checks.push({
+      trade: "Plumbing",
+      text: "Set the cylinder thermostat to 60 °C or more (G12/AS1 6.14.3). " + (hw.temperAll ? "Every fixture takes tempered water, as a cylinder with a wetback or solar heating needs (Figure 16 Note 3)." : "With a wetback or solar heating on the cylinder, every fixture takes tempered water (Figure 16 Note 3): set hotWater.temperAll."),
+    });
+    if (cyl && hw.supply !== "header-tank") {
+      const score = cyl.reliefLength / 1000 + cyl.reliefBends;
+      const over = score > hw.reliefLimit;
+      checks.push({
+        trade: "Plumbing",
+        text: "The relief valve drains run about " + (cyl.reliefLength / 1000).toFixed(1) + " m with " + cyl.reliefBends + " bends from the cylinder in " + roomLabel(cyl.room) + " to the nearest outside wall" + (over ? ", over the " + hw.reliefLimit + " that G12/AS1 6.7.2 allows for metres plus bends: move the cylinder nearer an outside wall or discharge through a tundish." : ": metres plus bends must stay within " + hw.reliefLimit + " (G12/AS1 6.7.2)."),
+      });
+    }
+    checks.push({ trade: "Plumbing", text: "Bury the water main at least 300 mm under gardens and paths, 600 mm under driveways (G12/AS1 7.4.2), and pressure-test the system at 1500 kPa for 15 minutes before it is covered (7.6.1)." });
+  }
+  const dr = design.drainage;
+  if (dr) {
+    const DR = pack.plumbing.drainage;
+    const m = (mm) => (mm / 1000).toFixed(2) + " m";
+    const WHY = {
+      long: (d) => "is about " + (d.length / 1000).toFixed(1) + " m long",
+      drop: () => "drops more than 1.5 m at 32 mm",
+      branch: () => "joins a branch drain that has no vent of its own",
+      flat: () => "joins a drain flatter than 1:60",
+    };
+    for (const d of design.discharges.filter((x) => x.vent)) {
+      checks.push({ trade: "Drainage", text: "The " + fxName(d.fixture) + " discharge pipe in " + roomLabel(d.room) + " " + WHY[d.vent](d) + ", so it needs its own " + d.ventSize + " mm vent or an air admittance valve (G13/AS1 Table 5)." });
+    }
+    const c = dr.connection;
+    if (!c) {
+      checks.push({ trade: "Drainage", text: "Depths assume level ground and " + DR.cover + " mm of cover at the head. At 1:" + dr.fall + " the drain reaches the boundary " + m(dr.boundaryDepth) + " deep: check the council connection is at least that deep before setting levels, lay the drain steeper where it allows (G13/AS2 3.5.2), and give its depth as drainage.connectionDepth." });
+    } else if (c.tooShallow) {
+      checks.push({ trade: "Drainage", text: "The council connection at " + m(c.depth) + " is too shallow for a drain that starts under " + DR.cover + " mm of cover: at 1:" + dr.fall + " it arrives " + m(dr.boundaryDepth) + " deep. Less cover needs a granular surround or a concrete cap (G13/AS2 Figure 7); otherwise the connection or the house levels need to change." });
+    } else {
+      checks.push({ trade: "Drainage", text: "Laid at 1:" + dr.fall + ", the steepest even fall that reaches the council connection at " + m(c.depth) + " from " + DR.cover + " mm of cover at the head (G13/AS2 3.5). Depths assume level ground." + (c.extraDrop > 10 ? " Even at 1:20 the drain arrives " + m(c.reached) + " deep: take it down the last " + m(c.extraDrop) + " at the boundary access point." : "") });
+    }
+    if (dr.fall >= 80) checks.push({ trade: "Drainage", text: "At 1:" + dr.fall + " the drain needs a verified levelling device, such as a laser level, when it is laid (G13/AS2 5.2.2)." });
+    if (DR.cover < 500) checks.push({ trade: "Drainage", text: "With " + DR.cover + " mm of cover the drain needs a full granular surround (over 375 mm of cover) or a 75 mm concrete cap (over 125 mm) (G13/AS2 Figure 7)." });
+    // How far the trench stays from the foundation (G13/AS2 5.6.1, Figure 8).
+    const V = DR.foundationDepth != null ? Math.max(0, dr.trenchBottom - DR.foundationDepth) : null;
+    const where = "The trench edge is about " + m(dr.trenchEdge) + " from the outside walls and its bottom about " + m(dr.trenchBottom) + " deep by the house";
+    if (V === null) {
+      const short = Math.max(0, dr.trenchBottom - dr.trenchEdge);
+      const long = Math.max(0, dr.trenchBottom - dr.trenchEdge / 3);
+      checks.push({ trade: "Drainage", text: where + ". The foundation's underside needs to be at least " + m(short) + " deep for a trench open up to 48 hours, " + m(long) + " if open longer (G13/AS2 5.6.1, Figure 8). Check the foundation drawings, or give drainage.foundationDepth." });
+    } else {
+      const ok48 = dr.trenchEdge >= V;
+      const okLong = dr.trenchEdge >= 3 * V;
+      checks.push({ trade: "Drainage", text: where + ", " + m(V) + " below the foundation's underside. " + (okLong ? "That is clear of the foundation however long the trench stays open" : ok48 ? "That is clear for a trench open up to 48 hours; open longer it needs " + m(3 * V) + ": close it within 48 hours or move the drain out (drainage.offset)" : "It needs at least " + m(V) + ", " + m(3 * V) + " if open over 48 hours: move the drain out (drainage.offset)") + " (G13/AS2 5.6.1, Figure 8)." });
+    }
+    if (!dr.overflowGully) checks.push({ trade: "Drainage", text: "There is no gully trap on the drain: the house needs an overflow relief gully (G13/AS2 3.3.2)." });
+  }
+  checks.push({ trade: "Plumbing", text: "Sizes, falls and vents follow the tables in NZBC G12/AS1 and G13/AS1-AS2. The certifying plumber and drainlayer confirm them, and the work needs building consent." });
   checks.push({ trade: "All", text: "Every position is measured from the drawing. Confirm on site against the finished framing before cutting or drilling." });
 
   return {

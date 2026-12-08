@@ -9,9 +9,9 @@ const design = designServices(example(), RULE_PACKS.nz);
 const takeoff = buildTakeoff(design, RULE_PACKS.nz);
 const qty = (trade, item) => takeoff.materials[trade].find((l) => l.item.startsWith(item))?.qty;
 
-test("the example house sets out 71 electrical and 17 plumbing points, numbered in order", () => {
+test("the example house sets out 71 electrical and 22 plumbing points, numbered in order", () => {
   assert.equal(takeoff.setout.electrical.length, 71);
-  assert.equal(takeoff.setout.plumbing.length, 17);
+  assert.equal(takeoff.setout.plumbing.length, 22);
   takeoff.setout.electrical.forEach((r, i) => assert.equal(r.id, "E" + String(i + 1).padStart(2, "0")));
   takeoff.setout.plumbing.forEach((r, i) => assert.equal(r.id, "P" + String(i + 1).padStart(2, "0")));
 });

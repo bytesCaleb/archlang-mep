@@ -68,6 +68,7 @@ Usage: archlang-mep <plan.arch> [options]
 
 Options:
   -r, --rules <id>       rule set: nz, au, us, cn (default nz)
+  -s, --settings <file>  the job's choices as JSON (nz rules; see below)
   -o, --out <dir>        output folder (default ./<plan>-mep)
   -f, --formats <list>   drawing formats, comma-separated: svg,png,pdf,dxf (default all)
 ```
@@ -96,11 +97,65 @@ and furnish them (ArchLang's `archlang finish plan.arch` furnishes empty rooms).
 
 See [examples/auckland-home.arch](https://github.com/bytesCaleb/archlang-mep/blob/main/examples/auckland-home.arch).
 
+## Change it for the job
+
+Two things the plan cannot show are yours to set: the choices for the job, in a settings
+file, and where some things go, in the plan itself.
+
+### Settings
+
+```json
+{
+  "hotWater": { "supply": "mains", "pipeSizes": { "basin": 15 } },
+  "coldWater": { "main": 25 },
+  "drainage": { "connectionDepth": 1200, "foundationDepth": 450 }
+}
+```
+
+```sh
+npx archlang-mep plan.arch --settings job.json
+```
+
+Every setting is optional. A misspelt name or a value out of range is refused with what it
+takes.
+
+| Setting | Default | What it changes |
+| --- | --- | --- |
+| `hotWater.supply` | `mains` | `mains` (over 300 kPa), `low` (30 to 120 kPa) or `header-tank` (20 to 30 kPa): the column of G12/AS1 Table 4 the hot pipes come from, and the cylinder's valves |
+| `hotWater.maxTemperature` | 50 | 45 for early childhood centres, schools, aged care and hospitals (G12/AS1 6.14.1) |
+| `hotWater.temperAll` | false | true for a cylinder with a wetback or solar heating: every fixture takes tempered water |
+| `hotWater.pipeSizes` | Table 4 | Larger hot pipes for some fixtures, like `{ "basin": 15 }`; smaller than the table is refused |
+| `coldWater.main`, `.spine`, `.branch` | 20, 20, 15 | Cold pipe sizes in mm |
+| `drainage.wasteFall` | 40 | Fall of the waste pipes, 1 in 20 to 1 in 40 |
+| `drainage.wcFall` | 40 | Fall of the WC discharge pipe, 1 in 20 to 1 in 60 |
+| `drainage.drainFall` | 60 | Fall of the drain, 1 in 20 to 1 in 200. Flatter than 1:60 vents every WC; 1:80 or flatter needs a levelling device |
+| `drainage.connectionDepth` | none | Invert depth of the council connection, mm. The drain then takes the steepest even fall that reaches it |
+| `drainage.cover` | 500 | Cover over the drain at its head, mm (125 or more) |
+| `drainage.drainSize` | 100 | Smallest drain: 80 (wastes only), 100 or 150 mm |
+| `drainage.wcPipe` | 100 | WC discharge pipe, 80 or 100 mm |
+| `drainage.offset` | 800 | How far out from the walls the drain runs, mm |
+| `drainage.foundationDepth` | none | Depth of the foundation's underside, mm, for the trench check (G13/AS2 5.6.1) |
+
+### Placing things yourself
+
+Write any of these in the plan and the design keeps them there and works out the rest:
+
+```
+mep hwc at (3950, 6050)      # the hot water cylinder, inside a room
+mep toby at (9000, 13000)    # the water toby
+mep sewer at (-2600, 2000)   # the council connection
+mep gully at (1500, 10500)   # a gully trap: each waste goes to the nearest along the drain
+mep org at (5000, 10500)     # the overflow relief gully
+```
+
+Gully traps sit on the drain, so one placed off it is drawn on the nearest point and the
+report says so. Once the plan places a gully, no others are added.
+
 ## Rule sets
 
 | Id | Rules | Setting-out and take-off |
 | --- | --- | --- |
-| `nz` | Common New Zealand practice. Not yet checked against AS/NZS 3000, NZBC F7, G12, G13 | Yes |
+| `nz` | Water supply and drainage from the tables in NZBC G12/AS1 and G13/AS1-AS2. Electrical: common practice, not yet checked against AS/NZS 3000 or NZBC F7 | Yes |
 | `au` | Common Australian practice. Not yet checked against AS/NZS 3000, NCC, AS/NZS 3500 | No |
 | `us` | NEC 210.52 and IRC R314 as remembered. Not yet checked against the code text | No |
 | `cn` | Socket counts checked against GB 50096-2011 cl. 8.7.6; the rest is common practice | No |
@@ -116,8 +171,15 @@ which is why it comes with the `nz` rules only.
 - **Cable**: each circuit runs from the switchboard to its nearest point, then the next, on
   a rectangular route, plus a drop to each wall point and 15 %. The electrician chooses the
   cable, its size and its protection.
-- **Pipe**: measured along the drawn runs plus a rise to each outlet and 10 %. The 20 mm main
-  and 16 mm branches are assumptions.
+- **Hot water** (G12/AS1): fixtures for washing and bathing take tempered water from a
+  tempering valve beside the cylinder (50 °C), the kitchen and laundry take it straight from
+  the cylinder (60 °C or more). Hot pipes are the Table 4 sizes; cold sizes are assumed.
+- **Drainage** (G13/AS1 and AS2): each fixture's discharge units size its pipe and the
+  drain at the set falls. Long wastes and WCs that need one get a vent; the main drain gets
+  an 80 mm vent; access points go where drains join, at turns and inside the boundary; the
+  gully nearest the boundary is the overflow relief gully.
+- **Pipe**: measured along the drawn runs plus a rise to each outlet, the drop from each
+  waste and 10 %, listed by size.
 - **Framing**: studs at 600 mm and dwangs at 800 mm centres, top and bottom plates. Lintels
   are listed by opening width for sizing from NZS 3604 or the engineer.
 - **Linings**: GIB sheets of 2.88 m² net of openings, Aqualine in wet areas.
@@ -129,7 +191,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { planServices, takeoffWorkbook } from "archlang-mep";
 
 const src = readFileSync("plan.arch", "utf8");
-const { takeoff, sheets } = planServices(src, { rules: "nz" });
+const settings = JSON.parse(readFileSync("job.json", "utf8")); // optional
+const { takeoff, sheets } = planServices(src, { rules: "nz", settings });
 
 for (const sheet of sheets) writeFileSync(sheet.name + ".svg", sheet.result.svg);
 writeFileSync("materials.xlsx", takeoffWorkbook(takeoff, { project: "Job 12" }));
@@ -158,6 +221,9 @@ reported for the range checks, a drawing cost, and a transform so they can sit i
 ## Known limits
 
 - One storey. Points go on walls and ceilings; there is no roof space or underfloor routing.
+- Drain depths assume level ground. Give the council connection's depth so the fall fits it.
+- Supply pipes run along the longest hall and drains round the outside of the house; they do
+  not yet follow the walls.
 - Chinese labels in PNG: ArchLang 1.72.0 and earlier draw a few characters (器, 具, ：, ；) as
   empty boxes. The fix is in ArchLang and waits for its next release; SVG and PDF are fine.
 - Labour is not priced.

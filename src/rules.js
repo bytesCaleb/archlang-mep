@@ -1,9 +1,10 @@
 // Rule packs: what each jurisdiction's preliminary services layout puts where, and the
 // words the sheets use. design.mjs reads only these values; nothing regional is coded there.
 //
-// "sources" says how far each pack has been checked. Only the China socket counts have
-// been read from the standard itself (GB 50096-2011 cl. 8.7.6); every other value is
-// common practice written from memory and must be checked before it is relied on.
+// "sources" says how far each pack has been checked. The China socket counts
+// (GB 50096-2011 cl. 8.7.6) and the New Zealand water supply and drainage tables (NZBC
+// G12/AS1 and G13/AS1-AS2) have been read from the documents themselves; every other value
+// is common practice written from memory and must be checked before it is relied on.
 //
 // The China pack avoids four characters (full-width colon and semicolon, 器 and 具): the
 // PNG export draws them as empty boxes even though the bundled CJK font has them.
@@ -24,22 +25,34 @@ const EN_SYMBOLS = {
   board: "Switchboard",
   meter: "Meter box (exterior)",
   hwc: "Hot water cylinder",
+  tv: "Tempering valve (NZS 4617)",
   toby: "Water toby / meter at boundary",
   cold_pt: "Cold water point",
   hot_pt: "Hot water point",
   gully: "Gully trap",
+  org: "Overflow relief gully",
   floordrain: "Floor waste",
   io: "Inspection opening",
+  vent: "Vent pipe, size in mm beside it",
   sewer: "Sewer connection at boundary",
 };
 const EN_LINES = {
   switching: "Switching link",
   cold: "Cold water supply",
   hot: "Hot water supply",
+  tempered: "Tempered hot water (50 °C max)",
   waste: "Waste pipe (40/50)",
   soil: "WC soil pipe (100)",
   drain: "Sanitary drain (100)",
   refrig: "Heat pump pipe run",
+};
+// New Zealand runs carry their size and fall as labels, so the legend names only the kind.
+const NZ_LINES = {
+  ...EN_LINES,
+  hot: "Hot water supply (untempered)",
+  waste: "Waste pipe to gully",
+  soil: "WC discharge pipe",
+  drain: "Sanitary drain",
 };
 const EN_FIXTURES = {
   kitchen_sink: "kitchen sink", basin: "basin", vanity: "vanity", bathtub: "bath", shower: "shower",
@@ -53,11 +66,39 @@ const EN_TEXT = {
   toSewer: "To sewer",
   count: (n, what) => n + " x " + what,
 };
+const depth = (mm) => (mm / 1000).toFixed(2) + " m";
+
+// G12/AS1 Table 4, one column for each way the cylinder is supplied: the smallest nominal
+// size (mm) of the tempering valve and of the pipe to each fixture, for runs up to 20 m
+// (Note 2). Where the table offers 15 mm as an option the main figure is used. The washing
+// machine is not in the table and takes the laundry's size. kit lists the valves the
+// cylinder needs for that supply (G12/AS1 6.2 to 6.4 and 6.8).
+const HOT_SUPPLIES = {
+  mains: {
+    name: "mains pressure, over 300 kPa at the valve",
+    valveMin: 15,
+    pipe: { toValve: 20, shower: 20, kitchen_sink: 15, laundry_sink: 15, washer: 15, bathtub: 15, basin: 10, vanity: 10, bidet: 10 },
+    kit: "Mains pressure valve set: isolating valve, strainer, pressure limiting valve, non-return valve, expansion control valve, vacuum relief valve",
+  },
+  low: {
+    name: "low pressure, 30 to 120 kPa at the valve",
+    valveMin: 20,
+    pipe: { toValve: 20, shower: 20, kitchen_sink: 20, laundry_sink: 20, washer: 20, bathtub: 20, basin: 15, vanity: 15, bidet: 15 },
+    kit: "Low pressure valve set to the cylinder maker's instructions: isolating valve, strainer, pressure reducing valve, non-return valve, relief valve or open vent",
+  },
+  "header-tank": {
+    name: "header tank, 20 to 30 kPa at the valve",
+    valveMin: 25,
+    pipe: { toValve: 25, shower: 20, kitchen_sink: 20, laundry_sink: 20, washer: 20, bathtub: 20, basin: 15, vanity: 15, bidet: 15 },
+    kit: "Open vented cylinder: feed from the header tank and an open vent pipe (G12/AS1 6.8)",
+  },
+};
 
 const NZ = {
   id: "nz",
   name: "New Zealand",
-  sources: "Common NZ practice, not yet checked against AS/NZS 3000, NZBC F7, G12, G13",
+  sources:
+    "Water supply and drainage from NZBC G12/AS1 (6.14, Tables 3, 4 and 8B, Figure 16) and G13/AS1-AS2 (AS1 Tables 2, 4, 5 and 6; AS2 3.3, 3.5, 3.6, 4.1, Table 2, Figure 7), read Dec 2026. Electrical and setting-out heights: common NZ practice, not yet checked against AS/NZS 3000 or NZBC F7",
   // The take-off (setting-out schedules and materials) names New Zealand products and
   // standards, so only this rule set has one. Reference prices are public retail prices;
   // every other unit price is left for the tradesperson to fill in.
@@ -111,7 +152,93 @@ const NZ = {
   heatPump: true,
   meterOutside: true,
   glyphs: {},
-  plumbing: { trap: "gully", floorDrains: [], heaterRooms: ["laundry", "storage", "bath", "entry", "hall"] },
+  plumbing: {
+    trap: "gully",
+    floorDrains: [],
+    heaterRooms: ["laundry", "storage", "bath", "entry", "hall"],
+    // NZBC G12/AS1. A job's settings (settings.js) can change the supply and the rest.
+    hotWater: {
+      supplies: HOT_SUPPLIES,
+      supply: "mains",
+      valveMin: HOT_SUPPLIES.mains.valveMin,
+      pipe: HOT_SUPPLIES.mains.pipe,
+      maxRun: 20000,
+      // Fixtures for personal hygiene take water at 50 °C at most, 45 °C in early childhood
+      // centres, schools, aged care and hospitals (6.14.1).
+      tempered: ["shower", "bathtub", "basin", "vanity", "bidet"],
+      maxTemp: 50,
+      // With a wetback or solar heating on the cylinder every fixture takes tempered water
+      // (Figure 16 Note 3).
+      temperAll: false,
+      // At least 1 m of copper from the cylinder to the tempering valve (Figure 16 Note 2).
+      copperMin: 1000,
+      // The relief valve drains: length in metres plus changes of direction at most 12
+      // (6.7.2 f).
+      reliefLimit: 12,
+      // G12/AS1 gives flow rates for cold water (Table 3), not sizes: these are assumed.
+      cold: { main: 20, spine: 20, branch: 15 },
+    },
+    // NZBC G13/AS1 (sanitary plumbing) and G13/AS2 (drainage).
+    drainage: {
+      // AS1 Table 2: discharge units, and the smallest trap and discharge pipe (mm).
+      units: {
+        basin: { du: 1, min: 32 }, vanity: { du: 1, min: 32 }, bidet: { du: 1, min: 32 }, bathtub: { du: 4, min: 40 }, shower: { du: 2, min: 40 },
+        kitchen_sink: { du: 3, min: 40 }, dishwasher: { du: 3, min: 40 }, laundry_sink: { du: 5, min: 40 }, washer: { du: 5, min: 40 }, wc: { du: 4, min: 80 },
+      },
+      // AS1 Table 4: the most discharge units a graded discharge pipe carries, by size (mm)
+      // and fall (1 in n).
+      pipes: {
+        32: { 20: 1 },
+        40: { 20: 6, 30: 5, 40: 4 },
+        50: { 20: 15, 30: 10, 40: 8 },
+        65: { 20: 51, 30: 29, 40: 21 },
+        80: { 20: 65, 30: 39, 40: 27, 50: 20, 60: 16 },
+        100: { 20: 376, 30: 248, 40: 182, 50: 142, 60: 115 },
+      },
+      // AS2 Table 2: the same for drains.
+      drains: {
+        80: { 20: 215, 40: 100, 60: 61, 80: 44, 100: 34 },
+        100: { 20: 515, 40: 255, 60: 205, 80: 149, 100: 122, 120: 104 },
+        150: { 20: 2920, 40: 1790, 60: 1310, 80: 1040, 100: 855, 120: 760, 140: 677, 160: 611, 180: 558, 200: 515 },
+      },
+      pipeFall: 40,
+      wcFall: 40,
+      // Drains at 1:60: at 1:80 or flatter they need levelling devices (AS2 5.2.2), and on a
+      // drain flatter than 1:60 every WC needs its own vent (AS1 Table 5). Steeper is better
+      // where the connection allows (AS2 3.5.2).
+      drainFall: 60,
+      // 80 mm is allowed for a drain that serves only wastes (AS2 3.6.2); 100 is used throughout.
+      drainMin: 100,
+      // The WC discharge pipe: Table 2 allows 80, but at 100 it runs 6 m before it needs a
+      // vent of its own (AS1 Table 5).
+      soilPipe: 100,
+      // Discharge pipes longer than these need their own vent (AS1 Table 5).
+      wasteVentOver: 3500,
+      soilVentOver: { 80: 1500, 100: 6000 },
+      // Vent sizes (AS1 Table 6): by the discharge pipe's size, and for a branch drain by
+      // the discharge units it carries. The main drain takes an 80 mm open vent (AS2 4.2.1).
+      fixtureVent: { 32: 32, 40: 32, 50: 40, 65: 40, 80: 40, 100: 40 },
+      branchVent: [[15, 40], [65, 50], [376, 65], [Infinity, 80]],
+      mainVent: 80,
+      branchVentOver: 10000,
+      // Cover over the drain at its head, enough for the trench in AS2 Figure 7 (a); less
+      // needs a granular surround (375 mm) or a concrete cap (125 mm). Bedding under the
+      // pipe is at least 100 mm (Figure 7).
+      cover: 500,
+      bedding: 100,
+      // The drain runs this far out from the outside walls.
+      offset: 800,
+      // When the job knows them: the invert depth of the council connection, which sets the
+      // drain's fall, and the depth of the foundation's underside, for the trench check
+      // (AS2 5.6.1, Figure 8).
+      connectionDepth: null,
+      foundationDepth: null,
+      // Access points (AS2 5.7.4): just inside the boundary, and on straight runs at most
+      // 50 m apart where they are rodding points.
+      boundaryAccess: 500,
+      accessEvery: 50000,
+    },
+  },
   circuits: {
     order: ["L1", "L2", "P1", "P2", "P3", "P4", "C1", "C2", "C3"],
     map: { lp: "L1", lq: "L2", pk: "P1", pg: "P2", pw: "P2", ex: "P2", pb: "P3", pl: "P4", ov: "C1", hw: "C2", hp: "C3" },
@@ -129,18 +256,46 @@ const NZ = {
   },
   tags: { ext: "EXT", oven: "OV", rangehood: "RH", dishwasher: "DW", fridge: "F", towelRail: "HTR", washer: "WM", tv: "TV", heatPump: "HP", airCon: "AC", waterHeater: "HWC", outdoor: "WP" },
   symbols: EN_SYMBOLS,
-  lines: EN_LINES,
+  lines: NZ_LINES,
   fixtures: EN_FIXTURES,
   text: {
     ...EN_TEXT,
+    pipeLabel: (size, fall) => size + " @ 1:" + fall,
+    depthTag: (mm) => depth(mm) + " deep",
+    unitsEach: (du, n) => ", " + du + " DU" + (n > 1 ? " each" : ""),
+    temperedPoint: "Tempered hot water point",
+    hotWaterRows: (h) => [
+      { text: "Water supply (G12/AS1)", bold: true, gap: true },
+      { text: "Cylinder supply: " + h.supplyName },
+      { text: "Cylinder thermostat at 60 °C or more" },
+      ...(h.tempered ? [{ text: "Tempering valve: " + (h.temperAll ? "every fixture" : "bath, shower and basin") + " " + h.maxTemp + " °C max" }] : []),
+      { text: "Longest hot run " + (h.longest / 1000).toFixed(1) + " m" + (h.longest > h.limit ? ", over the " + h.limit / 1000 + " m the sizes assume" : " (sizes assume " + h.limit / 1000 + " m at most)") },
+      { text: "Cold " + h.cold.main + " mm main, " + h.cold.branch + " mm branches (assumed)" },
+    ],
+    drainageRows: (d) => [
+      { text: "Drainage (G13/AS1, AS2)", bold: true, gap: true },
+      { text: d.du + " discharge units, drain " + d.size + " mm at 1:" + d.fall },
+      { text: "Invert " + depth(d.headDepth) + " deep at the head, " + depth(d.boundaryDepth) + " at the boundary" },
+      { text: d.overflowGully ? "ORG dish 150 mm below the lowest fixture overflow" : "Add an overflow relief gully (G13/AS2 3.3.2)" },
+      {
+        text:
+          "Unless marked: " +
+          [["waste", "waste"], ["soil", "WC"], ["drain", "drain"]]
+            .filter(([k]) => d.typical[k])
+            .map(([k, name]) => name + " " + d.typical[k])
+            .join(", "),
+      },
+    ],
     electricalNotes: [
       "For discussion only. Final design, circuits and",
       "certification by a registered electrician (AS/NZS 3000).",
       "Rules: NZ common practice, not yet checked against the standards.",
     ],
     plumbingNotes: [
-      "For discussion only. Pipe sizes, falls, venting and",
-      "consent by a certifying plumber and drainlayer (NZBC G12/G13).",
+      "For discussion only. Depths assume level ground: confirm the",
+      "council connection depth before setting levels. A certifying",
+      "plumber and drainlayer confirm sizes, falls and vents, and the",
+      "work needs building consent (NZBC G12/G13).",
     ],
   },
 };
@@ -151,6 +306,9 @@ const AU = {
   takeoff: null,
   name: "Australia",
   sources: "Common Australian practice, not yet checked against AS/NZS 3000, NCC, AS/NZS 3500",
+  // The New Zealand water supply and drainage tables do not apply under AS/NZS 3500.
+  plumbing: { ...NZ.plumbing, hotWater: null, drainage: null },
+  lines: EN_LINES,
   smoke: { rooms: ["bedroom"], hallWithin: 3000, interconnected: true },
   symbols: { ...EN_SYMBOLS, heatpump: "Split system AC, indoor unit", heatpump_out: "Split system AC, outdoor unit", toby: "Water meter at boundary", gully: "Overflow relief gully (ORG)", hwc: "Hot water system", smoke: "Smoke alarm (interconnected)" },
   circuits: { ...NZ.circuits, names: { ...NZ.circuits.names, C2: "Hot water system", C3: "Split system AC" } },
@@ -175,6 +333,7 @@ const US = {
   takeoff: null,
   name: "United States",
   sources: "NEC 210.52 and IRC R314 as remembered, not yet checked against the code text",
+  lines: EN_LINES,
   setout: {
     ...NZ.setout,
     ceiling: 2440,

@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+Water supply and drainage are worked out from NZBC G12/AS1 and G13/AS1-AS2 (New Zealand rules).
+
+- Hot water: fixtures for washing and bathing take tempered water through a tempering valve
+  beside the cylinder; the kitchen and laundry take it straight from the cylinder. Hot pipes
+  take the G12/AS1 Table 4 size for each fixture, and runs longer than the table assumes are
+  flagged.
+- Drainage: each fixture's discharge units size its pipe and the drain at the set falls.
+  The drawing marks sizes, falls and invert depths; long wastes and WCs that need one get a
+  vent, the main drain an 80 mm vent; access points go where drains join, at turns and just
+  inside the boundary; the gully nearest the boundary is the overflow relief gully.
+- The take-off lists pipe by size, the tempering valve and its non-return valves, vents, the
+  cylinder's valves, relief drain, safe tray and seismic restraint. The checks cover the
+  council connection depth, the trench beside the foundation, the relief drain length, buried
+  pipe cover and the pressure test.
+- Settings for a job (`--settings job.json`, or `settings` in `planServices`): the cylinder's
+  supply, 45 °C buildings, wetback or solar cylinders, larger hot pipes, cold pipe sizes,
+  falls, cover, drain and WC pipe sizes, the drain's distance from the walls, and the depths
+  of the council connection and the foundation.
+- A plan can place the hot water cylinder, the toby, the council connection and gully traps
+  itself with `mep hwc`, `mep toby`, `mep sewer`, `mep gully` and `mep org`; the rest is worked out
+  around them.
+- New symbols `tv`, `vent` and `org`, and the `tempered` run.
+
 ## 0.1.0 (2026-12-07)
 
 First version.
