@@ -27,6 +27,7 @@ const EN_SYMBOLS = {
   hwc: "Hot water cylinder",
   tv: "Tempering valve (NZS 4617)",
   toby: "Water toby / meter at boundary",
+  mv: "Main isolating valve",
   cold_pt: "Cold water point",
   hot_pt: "Hot water point",
   gully: "Gully trap",
@@ -156,6 +157,9 @@ const NZ = {
     trap: "gully",
     floorDrains: [],
     heaterRooms: ["laundry", "storage", "bath", "entry", "hall"],
+    // Supply pipes run in the ceiling space and drop to each outlet, or under the floor and
+    // rise ("floor"); the plan is the same either way.
+    waterRoute: "ceiling",
     // NZBC G12/AS1. A job's settings (settings.js) can change the supply and the rest.
     hotWater: {
       supplies: HOT_SUPPLIES,
@@ -270,7 +274,11 @@ const NZ = {
       { text: "Cylinder thermostat at 60 °C or more" },
       ...(h.tempered ? [{ text: "Tempering valve: " + (h.temperAll ? "every fixture" : "bath, shower and basin") + " " + h.maxTemp + " °C max" }] : []),
       { text: "Longest hot run " + (h.longest / 1000).toFixed(1) + " m" + (h.longest > h.limit ? ", over the " + h.limit / 1000 + " m the sizes assume" : " (sizes assume " + h.limit / 1000 + " m at most)") },
-      { text: "Cold " + h.cold.main + " mm main, " + h.cold.branch + " mm branches (assumed)" },
+      { text: "Pipes along the walls " + (h.route === "floor" ? "under the floor, rising" : "in the ceiling, dropping") + " to each outlet" },
+      ...(h.typical.hot || h.typical.tempered
+        ? [{ text: "Unless marked: " + [["hot", "hot"], ["tempered", "tempered"]].filter(([k]) => h.typical[k]).map(([k, name]) => name + " " + h.typical[k]).join(", ") + " mm" }]
+        : []),
+      { text: "Cold " + h.cold.main + " mm main" + (h.cold.spine === h.cold.main ? " and shared runs" : ", " + h.cold.spine + " mm shared runs") + ", " + h.cold.branch + " mm to one outlet (assumed)" },
     ],
     drainageRows: (d) => [
       { text: "Drainage (G13/AS1, AS2)", bold: true, gap: true },
@@ -441,7 +449,7 @@ const CN = {
     light: "吸顶灯", downlight: "筒灯", extlight: "室外壁灯", switch: "单控开关", switch2: "双控开关",
     fan: "排气扇 / 油烟机", outlet: "插座（三孔＋两孔）", dedicated: "专用插座", data: "电视 / 网络插座",
     smoke: "烟感探测", heatpump: "空调室内机", heatpump_out: "空调室外机", board: "户内配电箱",
-    meter: "电表箱", hwc: "电热水炉", toby: "水表", cold_pt: "冷水点位", hot_pt: "热水点位",
+    meter: "电表箱", hwc: "电热水炉", toby: "水表", mv: "总阀", cold_pt: "冷水点位", hot_pt: "热水点位",
     gully: "检查井", floordrain: "地漏", io: "清扫口", sewer: "接市政污水",
   },
   lines: { switching: "开关控制线", cold: "冷水管", hot: "热水管", waste: "排水管（DN50）", soil: "坐便排水管（DN100）", drain: "室外排水管（DN100）", refrig: "空调冷媒管" },

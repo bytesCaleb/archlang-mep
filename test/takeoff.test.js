@@ -9,9 +9,9 @@ const design = designServices(example(), RULE_PACKS.nz);
 const takeoff = buildTakeoff(design, RULE_PACKS.nz);
 const qty = (trade, item) => takeoff.materials[trade].find((l) => l.item.startsWith(item))?.qty;
 
-test("the example house sets out 71 electrical and 22 plumbing points, numbered in order", () => {
+test("the example house sets out 71 electrical and 23 plumbing points, numbered in order", () => {
   assert.equal(takeoff.setout.electrical.length, 71);
-  assert.equal(takeoff.setout.plumbing.length, 22);
+  assert.equal(takeoff.setout.plumbing.length, 23);
   takeoff.setout.electrical.forEach((r, i) => assert.equal(r.id, "E" + String(i + 1).padStart(2, "0")));
   takeoff.setout.plumbing.forEach((r, i) => assert.equal(r.id, "P" + String(i + 1).padStart(2, "0")));
 });
@@ -25,7 +25,7 @@ test("quantities for the example house", () => {
     takeoff.materials.electrical.filter((l) => l.group === "Cable").map((l) => l.qty),
     [125, 150, 15, 10],
   );
-  assert.equal(qty("plumbing", "Cold water supply - main"), 9);
+  assert.equal(qty("plumbing", "Cold water supply - main"), 4);
   assert.equal(qty("carpentry", "Framing 90x45 SG8 H1.2 - exterior"), 431);
   assert.equal(qty("carpentry", "Framing 90x45 SG8 H1.2 - interior"), 397);
   assert.equal(qty("carpentry", "GIB Standard 10 mm 2400x1200 - walls"), 74);

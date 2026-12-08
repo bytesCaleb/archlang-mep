@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Supply pipes run along the walls in the ceiling space and drop to each outlet (or under
+  the floor and rise, `waterPipes.route`), each sized for the outlets it serves. The cold main
+  comes in through the outside wall nearest the toby with a main isolating valve
+  (G12/AS1 5.5.1), and the tempering valve now has its cold feed.
+- The setting-out schedule measures each outlet on the wall its fixture backs onto.
+
 Water supply and drainage are worked out from NZBC G12/AS1 and G13/AS1-AS2 (New Zealand rules).
 
 - Hot water: fixtures for washing and bathing take tempered water through a tempering valve

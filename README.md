@@ -125,7 +125,8 @@ takes.
 | `hotWater.maxTemperature` | 50 | 45 for early childhood centres, schools, aged care and hospitals (G12/AS1 6.14.1) |
 | `hotWater.temperAll` | false | true for a cylinder with a wetback or solar heating: every fixture takes tempered water |
 | `hotWater.pipeSizes` | Table 4 | Larger hot pipes for some fixtures, like `{ "basin": 15 }`; smaller than the table is refused |
-| `coldWater.main`, `.spine`, `.branch` | 20, 20, 15 | Cold pipe sizes in mm |
+| `coldWater.main`, `.spine`, `.branch` | 20, 20, 15 | Cold pipe sizes in mm: the main, runs shared by several outlets, a run to one outlet |
+| `waterPipes.route` | `ceiling` | `ceiling` (pipes drop to each outlet) or `floor` (they rise); the plan is the same, the pipe lengths are not |
 | `drainage.wasteFall` | 40 | Fall of the waste pipes, 1 in 20 to 1 in 40 |
 | `drainage.wcFall` | 40 | Fall of the WC discharge pipe, 1 in 20 to 1 in 60 |
 | `drainage.drainFall` | 60 | Fall of the drain, 1 in 20 to 1 in 200. Flatter than 1:60 vents every WC; 1:80 or flatter needs a levelling device |
@@ -171,6 +172,10 @@ which is why it comes with the `nz` rules only.
 - **Cable**: each circuit runs from the switchboard to its nearest point, then the next, on
   a rectangular route, plus a drop to each wall point and 15 %. The electrician chooses the
   cable, its size and its protection.
+- **Supply**: cold, hot and tempered pipes run along the walls in the ceiling space, each
+  sized for the outlets it serves. The cold main comes in through the outside wall nearest
+  the toby, clear of doors, with an isolating valve (G12/AS1 5.5.1), and feeds the cylinder
+  and the tempering valve.
 - **Hot water** (G12/AS1): fixtures for washing and bathing take tempered water from a
   tempering valve beside the cylinder (50 °C), the kitchen and laundry take it straight from
   the cylinder (60 °C or more). Hot pipes are the Table 4 sizes; cold sizes are assumed.
@@ -178,7 +183,7 @@ which is why it comes with the `nz` rules only.
   drain at the set falls. Long wastes and WCs that need one get a vent; the main drain gets
   an 80 mm vent; access points go where drains join, at turns and inside the boundary; the
   gully nearest the boundary is the overflow relief gully.
-- **Pipe**: measured along the drawn runs plus a rise to each outlet, the drop from each
+- **Pipe**: measured along the drawn runs plus a drop (or rise) to each outlet, the drop from each
   waste and 10 %, listed by size.
 - **Framing**: studs at 600 mm and dwangs at 800 mm centres, top and bottom plates. Lintels
   are listed by opening width for sizing from NZS 3604 or the engineer.
@@ -220,10 +225,10 @@ reported for the range checks, a drawing cost, and a transform so they can sit i
 
 ## Known limits
 
-- One storey. Points go on walls and ceilings; there is no roof space or underfloor routing.
+- One storey. Points go on walls and ceilings.
 - Drain depths assume level ground. Give the council connection's depth so the fall fits it.
-- Supply pipes run along the longest hall and drains round the outside of the house; they do
-  not yet follow the walls.
+- Supply pipes follow the walls on their shortest route; they do not avoid what hangs in the
+  ceiling. Drains run round the outside of the house, not under it.
 - Chinese labels in PNG: ArchLang 1.72.0 and earlier draw a few characters (器, 具, ：, ；) as
   empty boxes. The fix is in ArchLang and waits for its next release; SVG and PDF are fine.
 - Labour is not priced.

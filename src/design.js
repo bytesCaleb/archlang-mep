@@ -753,7 +753,7 @@ export function designServices(src, pack = RULE_PACKS.nz) {
       const face = back.fixed + (back.axis === "h" ? back.inward.y : back.inward.x) * (back.thick / 2);
       p = back.axis === "h" ? { x: f.x + f.w / 2, y: face + back.inward.y * 150 } : { x: face + back.inward.x * 150, y: f.y + f.h / 2 };
     }
-    fixtures.push({ f, r, p, wallAxis: back?.axis ?? null, ...spec });
+    fixtures.push({ f, r, p, wallAxis: back?.axis ?? null, back, ...spec });
   }
   // Floor wastes where the pack asks for them (China: bathrooms and laundries), just off
   // the shower or bath towards the middle of the room.
@@ -775,22 +775,11 @@ export function designServices(src, pack = RULE_PACKS.nz) {
   const discharges = [];
   let drainage = null;
   let hotWater = null;
+  let supplyInfo = null;
   if (fixtures.length) {
     const HW = pack.plumbing.hotWater ?? null;
     const DR = pack.plumbing.drainage ?? null;
     const wet = { x: fixtures.reduce((s, x) => s + x.p.x, 0) / fixtures.length, y: fixtures.reduce((s, x) => s + x.p.y, 0) / fixtures.length };
-    const hall = halls.sort((a, b) => Math.max(b.w, b.h) - Math.max(a.w, a.h))[0];
-    const horiz = hall ? hall.w >= hall.h : bbox.x1 - bbox.x0 >= bbox.y1 - bbox.y0;
-    const spine = hall ? (horiz ? hall.y + hall.h / 2 : hall.x + hall.w / 2) : horiz ? wet.y : wet.x;
-    // Cold, hot and tempered runs side by side along the spine.
-    const across = (s, off) => (horiz ? { x: s, y: spine + off } : { x: spine + off, y: s });
-    const cAt = (s) => across(s, -110);
-    const hAt = (s) => across(s, 110);
-    const tAt = (s) => across(s, 330);
-    const trunkOf = { hot: hAt, tempered: tAt };
-    const coord = (p) => (horiz ? p.x : p.y);
-    const shift = (p, d) => (horiz ? { x: p.x + d, y: p.y } : { x: p.x, y: p.y + d });
-    const toTrunk = (p, trunkPoint) => (horiz ? [p, { x: p.x, y: trunkPoint.y }] : [p, { x: trunkPoint.x, y: p.y }]);
     const sizeLabel = (size) => (size ? String(size) : undefined);
 
     // Hot water cylinder: a free corner of a laundry, cupboard, bathroom, entry or hall,
@@ -826,7 +815,6 @@ export function designServices(src, pack = RULE_PACKS.nz) {
       hwc = { p: hwcPin, r, score: 0 };
     }
     if (hwc) {
-      psym("hwc", hwc.p);
       esym("hwc", hwc.p);
       addCircuit("hw", "Hot water", hwc.r);
     }
@@ -841,82 +829,371 @@ export function designServices(src, pack = RULE_PACKS.nz) {
     const toby = pinOf("toby") ?? (streetH ? { x: tobyAlong, y: sideOut.face + sideOut.n.y * 3200 } : { x: sideOut.face + sideOut.n.x * 3200, y: tobyAlong });
     psym("toby", toby);
 
-    // Cold main to the spine.
-    const tobyTrunk = cAt(coord(toby));
-    const mainCold = streetH === horiz ? [toby, tobyTrunk] : [toby, horiz ? { x: toby.x, y: tobyTrunk.y } : { x: tobyTrunk.x, y: toby.y }];
-    pline("cold", mainCold, undefined, { main: true, size: HW?.cold.main });
+    // Supply pipes run in the ceiling space along the walls and drop to each outlet, or by the
+    // job's settings run under the floor and rise. Each kind (cold, hot, tempered) is a tree
+    // grown from its source along the shortest route on the walls' centre lines, and is
+    // drawn in a lane just off one face of each wall: cold nearest, then hot, then tempered.
+    // The outlets are drawn further out than the lanes so the two never touch; the schedule
+    // measures them along the wall, so this moves nothing on site.
+    const LANE = { cold: 60, hot: 140, tempered: 220 };
+    const OUTLET = 170;
+    const waterRoute = pack.plumbing.waterRoute ?? "ceiling";
+    const vertical = (fixture) => {
+      const h = pack.setout.plumbing.supply[fixture] ?? 500;
+      return (waterRoute === "floor" ? h : pack.setout.ceiling - h) + 300;
+    };
+    const al = (axis, p) => (axis === "h" ? p.x : p.y);
+    const perp = (axis, p) => (axis === "h" ? p.y : p.x);
+    const onWall = (w, s, off = 0) => (w.axis === "h" ? { x: s, y: w.fixed + off } : { x: w.fixed + off, y: s });
+    const walls = [];
+    for (const g of segs) {
+      const axis = Math.abs(g.a.y - g.b.y) < EPS ? "h" : Math.abs(g.a.x - g.b.x) < EPS ? "v" : null;
+      if (!axis) continue;
+      const fixed = perp(axis, g.a);
+      const lo = Math.min(al(axis, g.a), al(axis, g.b));
+      const hi = Math.max(al(axis, g.a), al(axis, g.b));
+      if (hi - lo < 1) continue;
+      const same = walls.find((w) => w.axis === axis && Math.abs(w.fixed - fixed) < EPS && Math.min(w.hi, hi) - Math.max(w.lo, lo) > 1);
+      if (same) {
+        same.lo = Math.min(same.lo, lo);
+        same.hi = Math.max(same.hi, hi);
+        same.thick = Math.max(same.thick, g.thickness);
+        same.ext ||= g.category === "exterior";
+      } else walls.push({ axis, fixed, lo, hi, thick: g.thickness, ext: g.category === "exterior", terms: { 1: 0, "-1": 0 } });
+    }
+    for (const w of walls) w.cuts = [w.lo, w.hi];
+    for (const hw of walls.filter((w) => w.axis === "h")) {
+      for (const vw of walls.filter((w) => w.axis === "v")) {
+        if (vw.fixed > hw.lo - EPS && vw.fixed < hw.hi + EPS && hw.fixed > vw.lo - EPS && hw.fixed < vw.hi + EPS) {
+          hw.cuts.push(vw.fixed);
+          vw.cuts.push(hw.fixed);
+        }
+      }
+    }
+    // The wall a point belongs to: the given one (a room edge or a wall) where it covers the
+    // point, else the nearest that does.
+    const covers = (w, p) => al(w.axis, p) > w.lo - 1 && al(w.axis, p) < w.hi + 1;
+    function wallFor(p, pref) {
+      const hit = pref && walls.find((w) => w.axis === pref.axis && Math.abs(w.fixed - pref.fixed) < 2 && covers(w, p));
+      if (hit) return hit;
+      return walls.filter((w) => covers(w, p)).reduce((a, b) => (!a || Math.abs(perp(b.axis, p) - b.fixed) < Math.abs(perp(a.axis, p) - a.fixed) ? b : a), null);
+    }
+    const keyOf = (p) => Math.round(p.x) + "," + Math.round(p.y);
+    function attach(p, pref) {
+      const w = wallFor(p, pref);
+      if (!w) return null;
+      const s = Math.round(clamp(al(w.axis, p), w.lo, w.hi));
+      w.cuts.push(s);
+      return { w, s, key: keyOf(onWall(w, s)) };
+    }
+    const terms = [];
+    const addTerm = (kind, o, hit, meta = {}) => {
+      if (!hit) {
+        warnings.push("No wall found for the " + kind + " point at " + pt(o) + "; it is not connected.");
+        return;
+      }
+      terms.push({ kind, o, ...hit, ...meta });
+      hit.w.terms[Math.sign(perp(hit.w.axis, o) - hit.w.fixed) || 1] += 1;
+    };
+    // Symbols go on after the pipes, so the pipes end at them.
+    const later = [];
 
-    // Hot water at fixtures for personal hygiene is held to 50 °C (G12/AS1 6.14.1), so with
-    // the pack's hot water rules and a cylinder they take tempered water through a tempering
-    // valve, and the kitchen and laundry take it straight from the cylinder. Each pipe is
-    // the pack's size for the fixture it serves (G12/AS1 Table 4).
+    // Outlets: hot and cold either side of the fixture centre, along the wall it backs onto,
+    // so they can be set out apart on that wall. Hot water at fixtures for personal hygiene is
+    // held to 50 °C (G12/AS1 6.14.1), so with the pack's hot water rules and a cylinder they
+    // take tempered water through a tempering valve, and the kitchen and laundry take it
+    // straight from the cylinder. Each hot pipe is the pack's size for the fixtures it
+    // serves (G12/AS1 Table 4).
     const feedOf = (fx) => (HW && hwc && (HW.temperAll || HW.tempered.includes(fx.f.category)) ? "tempered" : "hot");
-    const coldS = [coord(mainCold[mainCold.length - 1])];
-    const taps = { hot: [], tempered: [] };
     for (const fx of fixtures) {
-      // Hot and cold sit either side of the fixture centre, along the wall it backs onto,
-      // so they can be set out apart on that wall.
-      const alongX = fx.wallAxis ? fx.wallAxis === "h" : horiz;
+      if (!fx.cold && !fx.hot) continue;
+      const w = wallFor(fx.p, fx.back);
+      const alongX = w ? w.axis === "h" : true;
+      const out = w ? (Math.sign(perp(w.axis, fx.p) - w.fixed) || 1) * OUTLET : 0;
+      const base = w ? onWall(w, al(w.axis, fx.p), perp(w.axis, fx.p) - w.fixed + out) : fx.p;
+      // The schedule measures each outlet on the wall the fixture backs onto.
+      const wall = w ? { axis: w.axis, fixed: w.fixed } : null;
       if (fx.cold) {
-        const p = alongX ? { x: fx.p.x - 70, y: fx.p.y } : { x: fx.p.x, y: fx.p.y - 70 };
-        pline("cold", toTrunk(p, cAt(coord(p))), undefined, { size: HW?.cold.branch });
-        psym("cold_pt", p, 0, undefined, { fixture: fx.f.category, size: HW?.cold.branch });
-        coldS.push(coord(p));
+        const p = alongX ? { x: base.x - 70, y: base.y } : { x: base.x, y: base.y - 70 };
+        const sym = ["cold_pt", p, 0, undefined, { fixture: fx.f.category, size: HW?.cold.branch, wall }];
+        later.push(sym);
+        addTerm("cold", p, attach(p, w), { fixture: fx.f.category, room: fx.r.id, sym });
       }
       if (fx.hot) {
-        const p = alongX ? { x: fx.p.x + 70, y: fx.p.y } : { x: fx.p.x, y: fx.p.y + 70 };
+        const p = alongX ? { x: base.x + 70, y: base.y } : { x: base.x, y: base.y + 70 };
         const feed = feedOf(fx);
         const size = HW ? HW.pipe[fx.f.category] ?? HW.pipe.kitchen_sink : undefined;
-        const branch = toTrunk(p, trunkOf[feed](coord(p)));
-        pline(feed, branch, sizeLabel(size), { size });
-        psym("hot_pt", p, 0, undefined, { fixture: fx.f.category, size, feed });
-        taps[feed].push({ fx, s: coord(p), size, run: polyLen(branch) + (pack.setout.plumbing.supply[fx.f.category] ?? 500) + 300 });
+        const sym = ["hot_pt", p, 0, undefined, { fixture: fx.f.category, size, feed, wall }];
+        later.push(sym);
+        addTerm(feed, p, attach(p, w), { fixture: fx.f.category, room: fx.r.id, size, sym });
       }
     }
-    // The cylinder: cold in on one side, hot out on the other, and the tempering valve beside
-    // it on the hot side, after at least 1 m of copper and within 2 m of the outlet
-    // (G12/AS1 Figure 16 and Table 4).
-    const feeds = {};
+    // The cylinder: cold in and hot out towards the wall its pipes run to, and the tempering
+    // valve beside it on the hot side, after at least 1 m of copper and within 2 m of the
+    // outlet (G12/AS1 Figure 16 and Table 4), with its own cold inlet. Of the two walls at the
+    // cylinder's corner the pipes run to the one facing a hall, or else the longer.
+    let cyl = null;
     if (hwc) {
-      // With a tempering valve, the hot side faces into the room so the valve has space.
-      const side = (taps.tempered.length && Math.sign(coord({ x: hwc.r.x + hwc.r.w / 2, y: hwc.r.y + hwc.r.h / 2 }) - coord(hwc.p))) || 1;
-      const hp = shift(hwc.p, side * 120);
-      const cp = shift(hwc.p, -side * 120);
-      pline("cold", toTrunk(cp, cAt(coord(cp))), undefined, { size: HW?.cold.spine });
-      coldS.push(coord(cp));
-      if (taps.tempered.length) {
-        const valve = shift(hwc.p, side * (R + 280));
-        pline("hot", [hp, valve], undefined, { size: HW.pipe.toValve, copper: true });
-        psym("tv", valve);
-        const out = toTrunk(valve, tAt(coord(valve)));
-        const size = Math.max(...taps.tempered.map((t) => t.size));
-        pline("tempered", out, undefined, { size });
-        feeds.tempered = { s: coord(valve), run: Math.max(dist(hp, valve), HW.copperMin) + polyLen(out) };
+      const c = hwc.p;
+      const near = hwc.r.edges.map((e) => ({ e, d: Math.abs(perp(e.axis, c) - e.fixed) })).sort((a, b) => a.d - b.d);
+      const pick = near.filter((x) => x.d < near[0].d + 50).map((x) => x.e);
+      const facesHall = (e) => {
+        const r = inRoom(add(onWall(e, al(e.axis, c)), e.inward, -(e.thick / 2 + 60)));
+        return !!r && (r.cls === "hall" || r.cls === "entry");
+      };
+      const e = pick.find(facesHall) ?? pick.sort((a, b) => b.hi - b.lo - (a.hi - a.lo))[0];
+      const dir = Math.sign((e.lo + e.hi) / 2 - al(e.axis, c)) || 1;
+      const slide = (p, d) => (e.axis === "h" ? { x: p.x + d, y: p.y } : { x: p.x, y: p.y + d });
+      const w = wallFor(c, e);
+      cyl = { c, w, hotOut: slide(c, dir * 120) };
+      const coldIn = slide(c, -dir * 120);
+      addTerm("cold", coldIn, attach(coldIn, w), { spine: true });
+      if (terms.some((t) => t.kind === "tempered")) {
+        cyl.tv = slide(c, dir * (R + 280));
+        const tvCold = slide(cyl.tv, -dir * 90);
+        addTerm("cold", tvCold, attach(tvCold, w), { spine: true });
+        cyl.tvOut = slide(cyl.tv, dir * 90);
+        cyl.temperedRoot = attach(cyl.tvOut, w);
       }
-      if (taps.hot.length) {
-        const conn = toTrunk(hp, hAt(coord(hp)));
-        const size = HW ? Math.max(...taps.hot.map((t) => t.size)) : undefined;
-        pline("hot", conn, undefined, { size });
-        feeds.hot = { s: coord(hp), run: polyLen(conn) };
+      if (terms.some((t) => t.kind === "hot")) cyl.hotRoot = attach(cyl.hotOut, w);
+    }
+    // The cold main comes in through the outside wall nearest the toby, clear of doors, with
+    // an isolating valve where it enters the building (G12/AS1 5.5.1).
+    let entry = null;
+    for (const w of walls.filter((x) => x.ext)) {
+      if (w.hi - w.lo < 1000) continue;
+      let s = clamp(al(w.axis, toby), w.lo + 400, w.hi - 400);
+      for (const d of doors.filter((x) => Math.abs(perp(w.axis, x.at) - w.fixed) < EPS && covers(w, x.at))) {
+        const a = al(w.axis, d.at) - d.width / 2 - 300;
+        const b = al(w.axis, d.at) + d.width / 2 + 300;
+        if (s > a && s < b) s = (s - a <= b - s && a > w.lo + 400) || b > w.hi - 400 ? a : b;
+      }
+      const d = dist(onWall(w, s), toby);
+      if (!entry || d < entry.d) entry = { w, s: Math.round(s), d };
+    }
+    if (entry) {
+      entry.w.cuts.push(entry.s);
+      entry.key = keyOf(onWall(entry.w, entry.s));
+    }
+
+    // Each wall's pipes go on the side most outlets are on, inside the house for an outside
+    // wall, and otherwise on the side of a hall, then of a wet room.
+    for (const w of walls) {
+      const roomOn = (sg) => [0.25, 0.5, 0.75].map((k) => inRoom(onWall(w, w.lo + (w.hi - w.lo) * k, sg * (w.thick / 2 + 60)))).find(Boolean) ?? null;
+      const ra = roomOn(1);
+      const rb = roomOn(-1);
+      const rank = (r) => (r.cls === "hall" || r.cls === "entry" ? 2 : ["bath", "laundry", "kitchen"].includes(r.cls) ? 1 : 0);
+      if (!ra || !rb) w.side = ra ? 1 : -1;
+      else if (w.terms[1] !== w.terms["-1"]) w.side = w.terms[1] > w.terms["-1"] ? 1 : -1;
+      else w.side = rank(rb) > rank(ra) ? -1 : 1;
+    }
+    const lane = (w, kind) => w.fixed + w.side * (w.thick / 2 + LANE[kind]);
+
+    // The graph of wall pieces between junctions and outlets.
+    const graph = new Map();
+    const nodeAt = (p) => {
+      const k = keyOf(p);
+      if (!graph.has(k)) graph.set(k, { k, x: Math.round(p.x), y: Math.round(p.y), adj: [] });
+      return graph.get(k);
+    };
+    for (const w of walls) {
+      const cuts = [...new Set(w.cuts.map((x) => Math.round(x)))].sort((a, b) => a - b);
+      for (let i = 1; i < cuts.length; i++) {
+        const a = nodeAt(onWall(w, cuts[i - 1]));
+        const b = nodeAt(onWall(w, cuts[i]));
+        a.adj.push({ to: b.k, w, len: cuts[i] - cuts[i - 1] });
+        b.adj.push({ to: a.k, w, len: cuts[i] - cuts[i - 1] });
       }
     }
-    pline("cold", [cAt(Math.min(...coldS)), cAt(Math.max(...coldS))], undefined, { size: HW?.cold.spine });
-    // Hot and tempered runs along the spine: each side of the feed is sized for the largest
-    // fixture it serves, and each fixture's run from the cylinder is measured.
-    for (const feed of ["hot", "tempered"]) {
-      const list = taps[feed];
-      if (!list.length) continue;
-      const trunk = trunkOf[feed];
-      const f = feeds[feed];
-      const from = f ? f.s : Math.min(...list.map((t) => t.s));
-      for (const dir of [-1, 1]) {
-        const part = list.filter((t) => (t.s - from) * dir > 1);
-        if (!part.length) continue;
-        const end = dir < 0 ? Math.min(...part.map((t) => t.s)) : Math.max(...part.map((t) => t.s));
-        const size = HW ? Math.max(...part.map((t) => t.size)) : undefined;
-        pline(feed, [trunk(from), trunk(end)], sizeLabel(size), { size });
+    function reach(from) {
+      const d = new Map([...from].map((k) => [k, 0]));
+      const prev = new Map();
+      const done = new Set();
+      for (;;) {
+        let u = null;
+        for (const [k, v] of d) if (!done.has(k) && (u === null || v < d.get(u))) u = k;
+        if (u === null) break;
+        done.add(u);
+        for (const e of graph.get(u)?.adj ?? []) {
+          const nd = d.get(u) + e.len;
+          if (!d.has(e.to) || nd < d.get(e.to) - 1e-6) {
+            d.set(e.to, nd);
+            prev.set(e.to, { from: u, w: e.w, len: e.len });
+          }
+        }
       }
-      if (f) for (const t of list) hotRuns.push({ fixture: t.fx.f.category, room: t.fx.r.id, feed, length: Math.round(f.run + Math.abs(t.s - f.s) + t.run) });
+      return { d, prev };
+    }
+    // Grow a tree from the root, adding the nearest outlet each time.
+    function grow(root, list) {
+      const parent = new Map();
+      const inTree = new Set([root]);
+      const left = [...list];
+      const lost = [];
+      while (left.length) {
+        const { d, prev } = reach(inTree);
+        let bi = -1;
+        left.forEach((t, i) => {
+          if (d.has(t.key) && (bi < 0 || d.get(t.key) < d.get(left[bi].key))) bi = i;
+        });
+        if (bi < 0) {
+          lost.push(...left);
+          break;
+        }
+        let k = left.splice(bi, 1)[0].key;
+        while (!inTree.has(k)) {
+          const p = prev.get(k);
+          parent.set(k, p);
+          inTree.add(k);
+          k = p.from;
+        }
+      }
+      return { root, parent, lost };
+    }
+    const simplify = (pts) => {
+      const out = [];
+      for (const p of pts) if (!out.length || dist(p, out[out.length - 1]) > 1) out.push(p);
+      for (let i = out.length - 2; i > 0; i--) {
+        const [a, b, c] = [out[i - 1], out[i], out[i + 1]];
+        const inLine = (Math.abs(a.x - b.x) < 1 && Math.abs(b.x - c.x) < 1) || (Math.abs(a.y - b.y) < 1 && Math.abs(b.y - c.y) < 1);
+        if (inLine && (b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y) > 0) out.splice(i, 1);
+      }
+      return out;
+    };
+    const supplyRuns = [];
+    // Lay one kind's tree: runs between branches and outlets, each sized for what it serves,
+    // and a drop from the lane to each outlet. Returns where the tree starts on the drawing.
+    function layTree(kind, tree, list, sizeOf) {
+      const children = new Map();
+      for (const [k, p] of tree.parent) {
+        if (!children.has(p.from)) children.set(p.from, []);
+        children.get(p.from).push(k);
+      }
+      const at = new Map();
+      for (const t of list) {
+        if (!at.has(t.key)) at.set(t.key, []);
+        at.get(t.key).push(t);
+      }
+      const order = [tree.root];
+      const depth = new Map([[tree.root, 0]]);
+      for (let i = 0; i < order.length; i++) {
+        for (const c of children.get(order[i]) ?? []) {
+          depth.set(c, depth.get(order[i]) + tree.parent.get(c).len);
+          order.push(c);
+        }
+      }
+      const below = new Map();
+      for (const k of [...order].reverse()) below.set(k, [...(at.get(k) ?? []), ...(children.get(k) ?? []).flatMap((c) => below.get(c))]);
+      const size = (k) => sizeOf(below.get(k));
+      const wallsAt = (k) => [...(tree.parent.has(k) ? [tree.parent.get(k).w] : []), ...(children.get(k) ?? []).map((c) => tree.parent.get(c).w)];
+      const ptOf = (k) => {
+        const n = graph.get(k) ?? { x: Number(k.split(",")[0]), y: Number(k.split(",")[1]) };
+        const ws = wallsAt(k);
+        const hw = ws.find((w) => w.axis === "h");
+        const vw = ws.find((w) => w.axis === "v");
+        return { x: vw ? lane(vw, kind) : n.x, y: hw ? lane(hw, kind) : n.y };
+      };
+      const end = (k, w) => {
+        const p = ptOf(k);
+        return w.axis === "h" ? { x: p.x, y: lane(w, kind) } : { x: lane(w, kind), y: p.y };
+      };
+      const kids = (k) => children.get(k) ?? [];
+      const stop = (k) => k === tree.root || at.has(k) || kids(k).length !== 1 || size(kids(k)[0]) !== size(k);
+      for (const s0 of order.filter(stop)) {
+        for (const c0 of kids(s0)) {
+          const pts = [ptOf(s0)];
+          let a = s0;
+          let b = c0;
+          for (;;) {
+            const w = tree.parent.get(b).w;
+            pts.push(end(a, w), end(b, w));
+            if (stop(b)) break;
+            a = b;
+            b = kids(b)[0];
+          }
+          pts.push(ptOf(b));
+          supplyRuns.push({ kind, pts: simplify(pts), size: size(c0) });
+        }
+      }
+      for (const t of list) {
+        if (!depth.has(t.key)) continue;
+        const foot = t.w.axis === "h" ? { x: t.o.x, y: lane(t.w, kind) } : { x: lane(t.w, kind), y: t.o.y };
+        const pts = simplify([t.o, foot, ptOf(t.key)]);
+        const own = sizeOf([t]);
+        // A drop smaller than the pipe it comes off has its size beside the outlet, on the
+        // side away from the wall.
+        const from = t.key === tree.root ? sizeOf(list) : size(t.key);
+        if (HW && kind !== "cold" && own !== from && t.sym) {
+          const n = Math.sign(perp(t.w.axis, t.o) - t.w.fixed) || 1;
+          t.sym[2] = t.w.axis === "h" ? (n > 0 ? 0 : 180) : n > 0 ? 270 : 90;
+          t.sym[3] = String(own);
+        }
+        supplyRuns.push({ kind, pts, size: own, drop: true });
+        t.depth = depth.get(t.key);
+        t.lead = polyLen(pts);
+      }
+      for (const t of tree.lost) {
+        warnings.push("The " + kind + " point at " + pt(t.o) + " cannot be reached along the walls; it is drawn straight from the nearest pipe.");
+        const near = [...depth.keys()].map(ptOf).reduce((a, b) => (dist(b, t.o) < dist(a, t.o) ? b : a));
+        supplyRuns.push({ kind, pts: simplify([t.o, { x: t.o.x, y: near.y }, near]), size: sizeOf([t]) });
+      }
+      return ptOf(tree.root);
+    }
+    const ofKind = (kind) => terms.filter((t) => t.kind === kind);
+    const coldSize = (list) => (HW ? (list.length > 1 || list.some((t) => t.spine) ? HW.cold.spine : HW.cold.branch) : undefined);
+    const hotSize = (list) => (HW ? Math.max(...list.map((t) => t.size)) : undefined);
+
+    // Cold, from the toby through the main and its valve.
+    if (entry && ofKind("cold").length) {
+      const start = layTree("cold", grow(entry.key, ofKind("cold")), ofKind("cold"), coldSize);
+      const w = entry.w;
+      const foot = onWall(w, entry.s, lane(w, "cold") - w.fixed);
+      const bend = w.axis === "h" ? { x: entry.s, y: toby.y } : { x: toby.x, y: entry.s };
+      supplyRuns.push({ kind: "cold", pts: simplify([toby, bend, foot, start]), size: HW?.cold.main, main: true });
+      later.push(["mv", onWall(w, entry.s, -w.side * (w.thick / 2 + 350)), w.axis === "h" ? 0 : 90]);
+    }
+    // Hot, from the cylinder; tempered, from the tempering valve.
+    let leadHot = 0;
+    let leadTempered = 0;
+    if (cyl?.hotRoot) {
+      const list = ofKind("hot");
+      const start = layTree("hot", grow(cyl.hotRoot.key, list), list, hotSize);
+      const pts = simplify([cyl.hotOut, onWall(cyl.w, al(cyl.w.axis, cyl.hotOut), lane(cyl.w, "hot") - cyl.w.fixed), start]);
+      supplyRuns.push({ kind: "hot", pts, size: hotSize(list) });
+      leadHot = polyLen(pts);
+    } else if (ofKind("hot").length) {
+      const list = ofKind("hot");
+      layTree("hot", grow(list[0].key, list), list, hotSize);
+    }
+    if (cyl?.tv) {
+      const list = ofKind("tempered");
+      supplyRuns.push({ kind: "hot", pts: [cyl.hotOut, cyl.tv], size: HW.pipe.toValve, copper: true });
+      const start = layTree("tempered", grow(cyl.temperedRoot.key, list), list, hotSize);
+      const pts = simplify([cyl.tvOut, onWall(cyl.w, al(cyl.w.axis, cyl.tvOut), lane(cyl.w, "tempered") - cyl.w.fixed), start]);
+      supplyRuns.push({ kind: "tempered", pts, size: hotSize(list) });
+      leadTempered = Math.max(dist(cyl.hotOut, cyl.tv), HW.copperMin) + polyLen(pts);
+      later.push(["tv", cyl.tv, 0]);
+    }
+    if (hwc) later.unshift(["hwc", hwc.p, 0]);
+    // Each kind's usual size goes in the legend; runs that differ are marked.
+    const supplyTypical = {};
+    for (const kind of ["hot", "tempered"]) {
+      const tally = new Map();
+      for (const r of supplyRuns.filter((x) => x.kind === kind && x.size && !x.drop && !x.copper)) tally.set(r.size, (tally.get(r.size) ?? 0) + polyLen(r.pts));
+      if (tally.size) supplyTypical[kind] = [...tally].sort((a, b) => b[1] - a[1])[0][0];
+    }
+    supplyInfo = { typical: supplyTypical, route: waterRoute };
+    for (const r of supplyRuns) {
+      const mark = HW && r.kind !== "cold" && !r.copper && !r.drop && r.size && r.size !== supplyTypical[r.kind];
+      pline(r.kind, r.pts, mark ? String(r.size) : undefined, { size: r.size, main: r.main, copper: r.copper });
+    }
+    for (const [kind, p, rot, tag, meta] of later) psym(kind, p, rot, tag, meta);
+    // Each fixture's hot run from the cylinder, for the 20 m that G12/AS1 Table 4 assumes.
+    if (cyl) {
+      for (const t of terms.filter((x) => (x.kind === "hot" || x.kind === "tempered") && x.fixture && x.depth !== undefined)) {
+        const lead = t.kind === "hot" ? leadHot : leadTempered;
+        hotRuns.push({ fixture: t.fixture, room: t.room, feed: t.kind, length: Math.round(lead + t.depth + t.lead + vertical(t.fixture)) });
+      }
     }
     // The relief valve drains run from the top of the cylinder down and out through the
     // nearest outside wall: about that far, plus 1.8 m of drop and three bends (G12/AS1 6.7.2).
@@ -1303,6 +1580,8 @@ export function designServices(src, pack = RULE_PACKS.nz) {
         maxTemp: hotRules.maxTemp,
         supplyName: hotRules.supplies[hotRules.supply].name,
         cold: hotRules.cold,
+        route: supplyInfo?.route ?? "ceiling",
+        typical: supplyInfo?.typical ?? {},
       }),
     );
   }

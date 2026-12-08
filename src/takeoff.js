@@ -64,8 +64,8 @@ export function buildTakeoff(design, pack) {
     ].sort((a, b) => b.d - a.d);
     return { room: null, kind: "outside", face: faces[0] };
   }
-  function wallRow(r, p) {
-    const e = nearestEdge(r, p);
+  function wallRow(r, p, wall = null) {
+    const e = (wall && r.edges.find((x) => x.axis === wall.axis && Math.abs(x.fixed - wall.fixed) < 2)) ?? nearestEdge(r, p);
     const box = inner(r);
     const along = e.axis === "h" ? p.x - box.x0 : p.y - box.y0;
     return { surface: SIDE[e.name] + " wall", from: startCorner(e.axis) + " inside corner", along: r10(along), across: null };
@@ -164,7 +164,7 @@ export function buildTakeoff(design, pack) {
     if (!r) where = outsideRow(loc.face, "Site");
     else if (height === "floor") where = planRow(r, p.p, "Floor");
     else if (p.kind === "tv") where = planRow(r, p.p, "Beside cylinder");
-    else where = wallRow(r, p.p);
+    else where = wallRow(r, p.p, p.wall);
     plumbRows.push({ room: r ? r.label : "Outside", roomIndex: r ? roomOrder.get(r.id) : 99, item, circuit: null, ...where, height, point: p, at: p.p });
   }
   // Waste outlets, one per draining fixture.
@@ -252,9 +252,11 @@ export function buildTakeoff(design, pack) {
     pipes.set(key, it);
   };
   for (const run of design.runs.filter((x) => x.trade === "plumbing")) addPipe(run.kind, run.size, polyLen(run.pts) + (run.drop ?? 0), run, Math.max(0, run.pts.length - 2));
+  // Supply pipes drop from the ceiling to each outlet, or rise from under the floor.
+  const vertical = (h) => (pack.plumbing.waterRoute === "floor" ? h : S.ceiling - h) + 300;
   for (const row of plumbRows) {
     const p = row.point;
-    if (p && (p.kind === "cold_pt" || p.kind === "hot_pt")) addPipe(p.kind === "cold_pt" ? "cold" : p.feed ?? "hot", p.size, (row.height ?? 0) + 300);
+    if (p && (p.kind === "cold_pt" || p.kind === "hot_pt")) addPipe(p.kind === "cold_pt" ? "cold" : p.feed ?? "hot", p.size, vertical(row.height ?? 0));
   }
   const hw = pack.plumbing.hotWater;
   const KINDS = ["cold", "hot", "tempered", "waste", "soil", "drain"];
@@ -275,6 +277,7 @@ export function buildTakeoff(design, pack) {
   plumbLines.push({ group: "Fittings", item: "Isolating valve / tap connector", qty: supplyPoints, unit: "ea", note: "One per hot or cold point" });
   const FITTING_NOTES = {
     toby: "Usually supplied by the water supplier",
+    mv: "Where the supply enters the house (G12/AS1 5.5.1)",
     tv: (hw ? "At least " + hw.valveMin + " mm; " : "") + "within 2 m of the cylinder outlet (G12/AS1 Table 4 Note 3)",
     org: "Dish top at least 150 mm below the lowest fixture's overflow (G13/AS2 3.3.2)",
     vent: "Length to suit; ends outside, clear of openings (G13/AS1 5.7)",

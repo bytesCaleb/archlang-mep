@@ -48,6 +48,7 @@ export const SYMBOLS = {
   hwc: { color: COLORS.hot, name: "Hot water cylinder" },
   tv: { color: COLORS.tempered, name: "Tempering valve" },
   toby: { color: COLORS.cold, name: "Water toby / meter at boundary" },
+  mv: { color: COLORS.cold, name: "Main isolating valve" },
   cold_pt: { color: COLORS.cold, name: "Cold water point" },
   hot_pt: { color: COLORS.hot, name: "Hot water point" },
   waste_pt: { color: COLORS.waste, name: "Waste outlet" },
@@ -208,7 +209,7 @@ export function drawSymbol(kind, at, rot, tag, sizes, glyph) {
       centred("MB", 0.42);
       break;
     case "hwc":
-      stroke({ t: "circle", center: at, r: u * 1.1 });
+      fill({ t: "circle", center: at, r: u * 1.1 }, "#ffffff");
       centred("HWC", 0.45);
       break;
     case "tv":
@@ -219,6 +220,14 @@ export function drawSymbol(kind, at, rot, tag, sizes, glyph) {
       stroke({ t: "polygon", pts: rect(u * 1.1, u * 1.1) });
       centred("T", 0.55);
       break;
+    case "mv": {
+      // Two triangles point to point along the pipe.
+      const w = u * 0.32;
+      const h = u * 0.42;
+      fill({ t: "polygon", pts: poly([{ x: -w, y: -h }, { x: w, y: -h }, { x: 0, y: 0 }]) }, "#ffffff");
+      fill({ t: "polygon", pts: poly([{ x: -w, y: h }, { x: w, y: h }, { x: 0, y: 0 }]) }, "#ffffff");
+      break;
+    }
     case "cold_pt":
     case "hot_pt":
       fill({ t: "circle", center: at, r: u * 0.24 });

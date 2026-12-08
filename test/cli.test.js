@@ -19,7 +19,7 @@ test("writes the sheets, the take-off and the workbook", () => {
       "plumbing-setout.pdf", "plumbing-setout.svg", "plumbing.pdf", "plumbing.svg",
       "setout-and-materials.xlsx", "takeoff.json",
     ]);
-    assert.match(r.stdout, /71 electrical, 22 plumbing/);
+    assert.match(r.stdout, /71 electrical, 23 plumbing/);
   } finally {
     rmSync(out, { recursive: true, force: true });
   }

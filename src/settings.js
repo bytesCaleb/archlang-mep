@@ -5,6 +5,7 @@
 //   {
 //     "hotWater":   { "supply": "mains", "maxTemperature": 50, "temperAll": false, "pipeSizes": { "basin": 15 } },
 //     "coldWater":  { "main": 20, "spine": 20, "branch": 15 },
+//     "waterPipes": { "route": "ceiling" },
 //     "drainage":   { "wasteFall": 40, "wcFall": 40, "drainFall": 60, "cover": 500, "drainSize": 100,
 //                     "wcPipe": 100, "offset": 800, "connectionDepth": null, "foundationDepth": null }
 //   }
@@ -27,6 +28,7 @@ const SCHEMA = {
     pipeSizes: "fixtures",
   },
   coldWater: { main: oneOf(NOMINAL), spine: oneOf(NOMINAL), branch: oneOf(NOMINAL) },
+  waterPipes: { route: oneOf(["ceiling", "floor"]) },
   drainage: {
     wasteFall: whole(20, 40),
     wcFall: whole(20, 60),
@@ -115,7 +117,7 @@ export function applySettings(pack, settings) {
   };
   return {
     ...pack,
-    plumbing: { ...pack.plumbing, hotWater, drainage },
+    plumbing: { ...pack.plumbing, hotWater, drainage, waterRoute: settings.waterPipes?.route ?? pack.plumbing.waterRoute },
     lines: { ...pack.lines, tempered: "Tempered hot water (" + maxTemp + " °C max)" },
     settings,
   };
