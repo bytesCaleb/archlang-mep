@@ -96,14 +96,6 @@ and furnish them (ArchLang's `archlang finish plan.arch` furnishes empty rooms).
 
 See [examples/auckland-home.arch](https://github.com/bytesCaleb/archlang-mep/blob/main/examples/auckland-home.arch).
 
-### Starting from a drawing
-
-No ArchLang plan yet, only a PDF, a scan or a photo of the floor plan? The scripts in
-[convert/](https://github.com/bytesCaleb/archlang-mep/tree/main/convert) read the drawing into a
-plan: rooms, walls, doors, windows and wet fixtures. A PDF from CAD or a clean scan comes
-through whole; a phone photo needs a few things put right by hand. They need Python and run
-entirely on your machine.
-
 ## Rule sets
 
 | Id | Rules | Setting-out and take-off |
@@ -176,9 +168,9 @@ reported for the range checks, a drawing cost, and a transform so they can sit i
 npm test
 ```
 
-The tests use only the example plans and never reach the network. `convert/` reads drawings
-into plans and `extras/` holds the Python scripts that turn a plan into an IFC model or a
-Fengmap DXF package; neither is part of the npm package.
+The tests use only the example plans and never reach the network. `extras/` holds the
+Python scripts that turn a plan into an IFC model or a Fengmap DXF package; they are not part
+of the npm package.
 
 ## Licence
 
