@@ -3,8 +3,10 @@
 //
 // "sources" says how far each pack has been checked. The China socket counts
 // (GB 50096-2011 cl. 8.7.6) and the New Zealand water supply and drainage tables (NZBC
-// G12/AS1 and G13/AS1-AS2) have been read from the documents themselves; every other value
-// is common practice written from memory and must be checked before it is relied on.
+// G12/AS1 and G13/AS1-AS2) have been read from the documents themselves. The New Zealand
+// RCD circuits follow a summary of AS/NZS 3000:2018's New Zealand clauses, not the text.
+// Every other value is common practice written from memory and must be checked before it
+// is relied on.
 
 const EN_SYMBOLS = {
   light: "Ceiling light",
@@ -96,7 +98,7 @@ const NZ = {
   id: "nz",
   name: "New Zealand",
   sources:
-    "Water supply and drainage from NZBC G12/AS1 (6.14, Tables 3, 4 and 8B, Figure 16) and G13/AS1-AS2 (AS1 Tables 2, 4, 5 and 6; AS2 3.3, 3.5, 3.6, 4.1, Table 2, Figure 7), read Dec 2026. Electrical and setting-out heights: common NZ practice, not yet checked against AS/NZS 3000 or NZBC F7",
+    "Water supply and drainage from NZBC G12/AS1 (6.14, Tables 3, 4 and 8B, Figure 16) and G13/AS1-AS2 (AS1 Tables 2, 4, 5 and 6; AS2 3.3, 3.5, 3.6, 4.1, Table 2, Figure 7), read Dec 2026. Electrical: AS/NZS 3000:2018 with Amendments 1 to 3, the edition the Electricity (Safety) Regulations 2010 require from 13 November 2026; RCDs on lighting and socket-outlet circuits from a summary of its New Zealand clauses. The rest of the electrical layout and the setting-out heights: common NZ practice, not yet checked against AS/NZS 3000:2018 or NZBC F7",
   // The take-off (setting-out schedules and materials) names New Zealand products and
   // standards, so only this rule set has one. Reference prices are public retail prices;
   // every other unit price is left for the tradesperson to fill in.
@@ -254,6 +256,14 @@ const NZ = {
       C2: "Hot water cylinder",
       C3: "Heat pump",
     },
+    // Circuits protected by a 30 mA RCD: lighting and socket outlets (AS/NZS 3000:2018,
+    // New Zealand). The oven, cylinder and heat pump are wired direct, so it is the
+    // electrician's choice there. mark goes after the circuit's point count in the schedule.
+    rcd: {
+      circuits: ["L1", "L2", "P1", "P2", "P3", "P4"],
+      mark: "RCD",
+      note: "RCD: 30 mA, on the lighting and power circuits (AS/NZS 3000:2018)",
+    },
   },
   tags: { ext: "EXT", oven: "OV", rangehood: "RH", dishwasher: "DW", fridge: "F", towelRail: "HTR", washer: "WM", tv: "TV", heatPump: "HP", airCon: "AC", waterHeater: "HWC", outdoor: "WP" },
   symbols: EN_SYMBOLS,
@@ -293,8 +303,9 @@ const NZ = {
     ],
     electricalNotes: [
       "For discussion only. Final design, circuits and",
-      "certification by a registered electrician (AS/NZS 3000).",
-      "Rules: NZ common practice, not yet checked against the standards.",
+      "certification by a registered electrician (AS/NZS 3000:2018).",
+      "Rules: NZ common practice apart from the RCDs, not yet checked",
+      "against the standards.",
     ],
     plumbingNotes: [
       "For discussion only. Depths assume level ground: confirm the",
@@ -310,19 +321,20 @@ const AU = {
   id: "au",
   takeoff: null,
   name: "Australia",
-  sources: "Common Australian practice, not yet checked against AS/NZS 3000, NCC, AS/NZS 3500",
+  sources: "Common Australian practice, not yet checked against AS/NZS 3000:2018, NCC, AS/NZS 3500",
   // The New Zealand water supply and drainage tables do not apply under AS/NZS 3500.
   plumbing: { ...NZ.plumbing, hotWater: null, drainage: null },
   lines: EN_LINES,
   smoke: { rooms: ["bedroom"], hallWithin: 3000, interconnected: true },
   symbols: { ...EN_SYMBOLS, heatpump: "Split system AC, indoor unit", heatpump_out: "Split system AC, outdoor unit", toby: "Water meter at boundary", gully: "Overflow relief gully (ORG)", hwc: "Hot water system", smoke: "Smoke alarm (interconnected)" },
-  circuits: { ...NZ.circuits, names: { ...NZ.circuits.names, C2: "Hot water system", C3: "Split system AC" } },
+  // Australia's own RCD rules differ from New Zealand's and are not written here yet.
+  circuits: { ...NZ.circuits, names: { ...NZ.circuits.names, C2: "Hot water system", C3: "Split system AC" }, rcd: null },
   tags: { ...NZ.tags, heatPump: "AC", waterHeater: "HWS" },
   text: {
     ...NZ.text,
     electricalNotes: [
       "For discussion only. Final design and certification by a",
-      "licensed electrician (AS/NZS 3000). Smoke alarms interconnected (NCC).",
+      "licensed electrician (AS/NZS 3000:2018). Smoke alarms interconnected (NCC).",
       "Rules: Australian common practice, not yet checked against the standards.",
     ],
     plumbingNotes: [

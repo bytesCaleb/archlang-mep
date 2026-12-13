@@ -11,8 +11,9 @@ materials for the electrician, the plumber and the builder.
 > **Preliminary, for discussion with the trades.** This is not a design and not a compliance
 > check. Electrical and plumbing work must be designed, done and certified by licensed
 > tradespeople. The New Zealand water supply and drainage follow the tables in NZBC G12 and
-> G13; the electrical rules are common practice and have not been checked against the
-> standards. archlang-mep is not part of ArchLang and is not reviewed by its maintainers.
+> G13; apart from RCD protection, the electrical rules are common practice and have not
+> been checked against AS/NZS 3000:2018. archlang-mep is not part of ArchLang and is not
+> reviewed by its maintainers.
 
 ![Electrical sheet for the example house](https://raw.githubusercontent.com/bytesCaleb/archlang-mep/main/docs/images/electrical-sheet.png)
 
@@ -159,8 +160,8 @@ report says so. Once the plan places a gully, no others are added.
 
 | Id | Rules | Setting-out and take-off |
 | --- | --- | --- |
-| `nz` | Water supply and drainage from the tables in NZBC G12/AS1 and G13/AS1-AS2. Electrical: common practice, not yet checked against AS/NZS 3000 or NZBC F7 | Yes |
-| `au` | Common Australian practice. Not yet checked against AS/NZS 3000, NCC, AS/NZS 3500 | No |
+| `nz` | Water supply and drainage from the tables in NZBC G12/AS1 and G13/AS1-AS2. Electrical: AS/NZS 3000:2018 with Amendments 1 to 3, with RCDs on the lighting and power circuits; the rest is common practice, not yet checked against the standard or NZBC F7 | Yes |
+| `au` | Common Australian practice. Not yet checked against AS/NZS 3000:2018, NCC, AS/NZS 3500 | No |
 | `us` | NEC 210.52 and IRC R314 as remembered. Not yet checked against the code text | No |
 | `cn` | Socket counts checked against GB 50096-2011 cl. 8.7.6; the rest is common practice | No |
 
@@ -175,6 +176,9 @@ which is why it comes with the `nz` rules only.
 - **Cable**: each circuit runs from the switchboard to its nearest point, then the next, on
   a rectangular route, plus a drop to each wall point and 15 %. The electrician chooses the
   cable, its size and its protection.
+- **RCDs** (`nz`): the lighting and power circuits are marked RCD on the circuit schedule
+  and in the workbook, 30 mA, as AS/NZS 3000:2018 asks in New Zealand. The oven, cylinder
+  and heat pump circuits are left to the electrician.
 - **Supply**: cold, hot and tempered pipes run along the walls in the ceiling space, each
   sized for the outlets it serves. The cold main comes in through the outside wall nearest
   the toby, clear of doors, with an isolating valve (G12/AS1 5.5.1), and feeds the cylinder

@@ -44,6 +44,16 @@ test("the same take-off gives the same file", () => {
   assert.deepEqual(a, b);
 });
 
+test("the cable table says which circuits are RCD protected", () => {
+  const sheet = xml("xl/worksheets/sheet4.xml");
+  const at = (s) => strings.indexOf(s);
+  assert.ok(at("RCD") >= 0 && at("30 mA") >= 0);
+  const cells = (v) => [...sheet.matchAll(new RegExp('<c r="E(\\d+)"[^>]*t="s"><v>' + v + "</v>", "g"))].map((m) => Number(m[1]));
+  assert.equal(cells(at("RCD")).length, 1);
+  assert.equal(cells(at("30 mA")).length, 5);
+  assert.equal(cells(at("-")).length, 3);
+});
+
 test("an ampersand in the project's name prints as one in the footer", () => {
   const f = unzipSync(takeoffWorkbook(takeoff, { project: "Smith & Jones", generated: "2026-12-14" }));
   assert.match(strFromU8(f["xl/worksheets/sheet2.xml"]), /<oddFooter>&amp;L&amp;8Smith &amp;&amp; Jones&amp;C/);

@@ -214,6 +214,7 @@ export function buildTakeoff(design, pack) {
   }
   const cableBySize = new Map();
   const circuitRows = [];
+  const rcd = pack.circuits.rcd;
   for (const name of pack.circuits.order) {
     const rows = byCircuit.get(name);
     if (!rows) continue;
@@ -233,7 +234,7 @@ export function buildTakeoff(design, pack) {
     const metres = up(((run + drops) / 1000) * (1 + S.allowance.cable), 5);
     const size = SIZE[roleOf[name]] ?? 2.5;
     cableBySize.set(size, (cableBySize.get(size) ?? 0) + metres);
-    circuitRows.push({ circuit: name, name: pack.circuits.names[name], points: rows.length, metres, size });
+    circuitRows.push({ circuit: name, name: pack.circuits.names[name], points: rows.length, metres, size, rcd: !!rcd && rcd.circuits.includes(name) });
   }
   for (const [size, metres] of [...cableBySize].sort((a, b) => a[0] - b[0])) {
     elecLines.push({ group: "Cable", item: "Cable " + size + " mm² (type and size by electrician)", qty: metres, unit: "m", note: "Route length from the switchboard, plus drops and " + Math.round(S.allowance.cable * 100) + "% allowance" });
@@ -424,6 +425,10 @@ export function buildTakeoff(design, pack) {
   }
   checks.push({ trade: "Carpentry", text: "Lintel sizes depend on the roof load and span: take them from NZS 3604 or the engineer's drawings." });
   checks.push({ trade: "Electrical", text: "Cable lengths are estimated along a rectangular route from the switchboard. The electrician chooses cable type, size and protection, and certifies the work." });
+  const protectedCircuits = circuitRows.filter((c) => c.rcd).map((c) => c.circuit);
+  if (protectedCircuits.length) {
+    checks.push({ trade: "Electrical", text: "Lighting and power circuits (" + protectedCircuits.join(", ") + ") are protected by 30 mA RCDs, as AS/NZS 3000:2018 asks in New Zealand: RCDs or RCBOs at the switchboard, the electrician's choice. Splitting them over more than one RCD keeps some lights on when one trips." });
+  }
   if (hw) {
     checks.push({ trade: "Plumbing", text: "Hot pipe sizes are the smallest G12/AS1 Table 4 allows for a cylinder on " + hw.supplies[hw.supply].name + ". Cold sizes (" + hw.cold.main + " mm main, " + hw.cold.branch + " mm branches) are assumed. Check both against the flows in G12/AS1 Table 3." });
     for (const r of design.hotRuns.filter((x) => x.length > hw.maxRun)) {

@@ -56,3 +56,20 @@ test("only the New Zealand rules have a take-off", () => {
     assert.equal(planServices(example(id === "cn" ? "auckland-home-zh.arch" : "auckland-home.arch"), { rules: id }).takeoff, null);
   }
 });
+
+test("New Zealand lighting and power circuits are RCD protected, on the schedule and in the take-off", () => {
+  assert.deepEqual(takeoff.circuits.filter((c) => c.rcd).map((c) => c.circuit), ["L1", "L2", "P1", "P2", "P3"]);
+  assert.deepEqual(takeoff.circuits.filter((c) => !c.rcd).map((c) => c.circuit), ["C1", "C2", "C3"]);
+  assert.ok(takeoff.checks.some((c) => c.trade === "Electrical" && /\(L1, L2, P1, P2, P3\) are protected by 30 mA RCDs/.test(c.text)));
+  assert.match(takeoff.pack.sources, /AS\/NZS 3000:2018 with Amendments 1 to 3/);
+  const sheet = planServices(example()).sheets[0].source;
+  assert.match(sheet, /"L1  Lighting, living areas \+ outside  \(\d+\), RCD"/);
+  assert.match(sheet, /"C1  Oven \/ hob \(isolator\)  \(\d+\)"/);
+  assert.match(sheet, /RCD: 30 mA, on the lighting and power circuits \(AS\/NZS 3000:2018\)/);
+  // The other rule sets mark no RCDs yet.
+  for (const [id, file] of [["au", "auckland-home.arch"], ["us", "auckland-home.arch"], ["cn", "auckland-home-zh.arch"]]) {
+    const d = designServices(example(file), RULE_PACKS[id]);
+    assert.ok(d.summary.circuits.every((c) => !c.rcd), id);
+    assert.doesNotMatch(d.electrical.join("\n"), /RCD/, id);
+  }
+});

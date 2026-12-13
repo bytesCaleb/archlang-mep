@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.2 (2026-12-14)
+
+- The New Zealand rules name the wiring standard's edition: AS/NZS 3000:2018 with
+  Amendments 1 to 3, which the Electricity (Safety) Regulations 2010 require from
+  13 November 2026.
+- RCD protection: the lighting and power circuits are marked RCD (30 mA) on the circuit
+  schedule, in the take-off's circuits and in the workbook's cable table, with a check on the
+  summary.
+
 ## 0.2.1 (2026-12-14)
 
 - A comment after the plan's closing brace no longer drops the services from the sheets,

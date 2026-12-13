@@ -1556,11 +1556,14 @@ export function designServices(src, pack = RULE_PACKS.nz) {
     }
   }
   const schedule = [{ text: pack.text.circuitHeading, bold: true }];
+  const rcd = pack.circuits.rcd;
+  const onRcd = (k) => !!rcd && rcd.circuits.includes(k);
   for (const k of pack.circuits.order) {
     const c = circuits.get(k);
     if (!c) continue;
-    schedule.push({ text: k + "  " + pack.circuits.names[k] + "  (" + c.count + ")" });
+    schedule.push({ text: k + "  " + pack.circuits.names[k] + "  (" + c.count + ")" + (onRcd(k) ? ", " + rcd.mark : "") });
   }
+  if (rcd && pack.circuits.order.some((k) => circuits.has(k) && onRcd(k))) schedule.push({ text: rcd.note, gap: true });
   legend(E, pack.text.electricalTitle, used.e, used.el, schedule, pack.text.electricalNotes);
   const fxCount = new Map();
   for (const fx of fixtures) fxCount.set(fx.f.category, (fxCount.get(fx.f.category) ?? 0) + 1);
@@ -1610,7 +1613,7 @@ export function designServices(src, pack = RULE_PACKS.nz) {
       lights: [...lights.values()].flat().length,
       outlets: [...outletsByRoom.values()].flat().length,
       smokes: smokes.length,
-      circuits: [...circuits.values()].map((c) => ({ name: c.name, count: c.count })),
+      circuits: [...circuits.values()].map((c) => ({ name: c.name, count: c.count, rcd: onRcd(c.name) })),
       fixtures: fixtures.length,
     },
   };

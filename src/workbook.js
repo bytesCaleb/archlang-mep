@@ -190,13 +190,14 @@ export function takeoffWorkbook(takeoff, { project = "Plan", generated = "" } = 
   let r = elec.last + 3;
   elec.ws.set(r, 0, "Cable by circuit", S.h2);
   r += 1;
-  ["Circuit", "Points", "mm²", "Length (m)"].forEach((label, c) => elec.ws.set(r, c, label, c === 0 ? S.head : S.headR));
+  ["Circuit", "Points", "mm²", "Length (m)", "RCD"].forEach((label, c) => elec.ws.set(r, c, label, c === 0 ? S.head : S.headR));
   for (const circ of takeoff.circuits) {
     r += 1;
     elec.ws.set(r, 0, circ.circuit + "  " + circ.name, S.cell);
     elec.ws.set(r, 1, circ.points, S.num);
     elec.ws.set(r, 2, circ.size, S.dec);
     elec.ws.set(r, 3, circ.metres, S.num);
+    elec.ws.set(r, 4, circ.rcd ? "30 mA" : "-", S.numText);
   }
   materialsSheet("Plumbing materials", takeoff.materials.plumbing, "Plumbing");
   materialsSheet("Carpentry materials", takeoff.materials.carpentry, "Carpentry");
