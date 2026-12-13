@@ -93,28 +93,37 @@ try {
   fail(e.message, 1);
 }
 const { pack, design, takeoff, sheets } = built;
-mkdirSync(outDir, { recursive: true });
 const written = [];
 const write = (name, data) => {
   writeFileSync(join(outDir, name), data);
   written.push(name);
 };
 
-for (const sheet of sheets) {
-  const { svg, scene } = sheet.result;
-  if (formats.includes("svg")) write(sheet.name + ".svg", svg);
-  if (formats.includes("png")) write(sheet.name + ".png", await renderPng(scene, { width: 3000 }));
-  if (formats.includes("pdf")) write(sheet.name + ".pdf", await toPdf(scene));
-  if (formats.includes("dxf")) write(sheet.name + ".dxf", toDxf(scene));
-}
-
-if (takeoff) {
-  const project = /project\s+"([^"]*)"/.exec(src)?.[1] ?? /plan\s+"([^"]*)"/.exec(src)?.[1] ?? stem;
-  const generated = new Date().toLocaleDateString("sv");
-  const strip = (rows) => rows.map(({ at, wasteOutlet, ...row }) => row);
-  const json = { project, generated, ...takeoff, setout: { electrical: strip(takeoff.setout.electrical), plumbing: strip(takeoff.setout.plumbing) } };
-  write("takeoff.json", JSON.stringify(json, null, 1) + "\n");
-  write("setout-and-materials.xlsx", takeoffWorkbook(json, { project, generated }));
+let doing = "create " + outDir;
+try {
+  mkdirSync(outDir, { recursive: true });
+  for (const sheet of sheets) {
+    const { svg, scene } = sheet.result;
+    for (const f of FORMATS.filter((x) => formats.includes(x))) {
+      doing = "write " + sheet.name + "." + f;
+      if (f === "svg") write(sheet.name + ".svg", svg);
+      if (f === "png") write(sheet.name + ".png", await renderPng(scene, { width: 3000 }));
+      if (f === "pdf") write(sheet.name + ".pdf", await toPdf(scene));
+      if (f === "dxf") write(sheet.name + ".dxf", toDxf(scene));
+    }
+  }
+  if (takeoff) {
+    const project = design.context.project ?? stem;
+    const generated = new Date().toLocaleDateString("sv");
+    const strip = (rows) => rows.map(({ at, wasteOutlet, ...row }) => row);
+    const json = { project, generated, ...takeoff, setout: { electrical: strip(takeoff.setout.electrical), plumbing: strip(takeoff.setout.plumbing) } };
+    doing = "write takeoff.json";
+    write("takeoff.json", JSON.stringify(json, null, 1) + "\n");
+    doing = "write setout-and-materials.xlsx";
+    write("setout-and-materials.xlsx", takeoffWorkbook(json, { project, generated }));
+  }
+} catch (e) {
+  fail("cannot " + doing + ": " + e.message + (written.length ? " (" + written.length + " files were written before it)" : ""), 1);
 }
 
 const lines = ["Rules: " + pack.name + " (" + pack.sources + ")", "Wrote " + written.length + " files to " + outDir + ":"];

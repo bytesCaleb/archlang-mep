@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -49,4 +49,33 @@ test("explains a wrong rule set or a missing plan", () => {
   assert.equal(run().status, 2);
   assert.equal(run("missing.arch").status, 2);
   assert.match(run("--help").stdout, /Usage: archlang-mep/);
+});
+
+test("names the job from the plan's title, not from a comment", () => {
+  const out = mkdtempSync(join(tmpdir(), "archlang-mep-"));
+  try {
+    const commented = join(out, "plan.arch");
+    writeFileSync(commented, '# project "Not this"\n' + readFileSync(plan, "utf8"));
+    const r = run(commented, "-o", out, "-f", "svg");
+    assert.equal(r.status, 0, r.stderr);
+    const json = JSON.parse(readFileSync(join(out, "takeoff.json"), "utf8"));
+    assert.equal(json.project, "Family home, Auckland");
+    assert.equal(json.settings.job, null);
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+});
+
+test("says which file it could not write, without a stack trace", () => {
+  const out = mkdtempSync(join(tmpdir(), "archlang-mep-"));
+  try {
+    const notADir = join(out, "taken");
+    writeFileSync(notADir, "");
+    const r = run(plan, "-o", notADir, "-f", "svg");
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /^archlang-mep: cannot create .*taken: /);
+    assert.doesNotMatch(r.stderr, /\n\s+at /);
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
 });

@@ -118,7 +118,9 @@ npx archlang-mep plan.arch --settings job.json
 ```
 
 Every setting is optional. A misspelt name or a value out of range is refused with what it
-takes.
+takes. A fall between the columns of the G12/G13 tables is sized at the next flatter
+column, and a drain flatter than the table lists for its size is made larger. The workbook's
+summary lists the settings a job used.
 
 | Setting | Default | What it changes |
 | --- | --- | --- |

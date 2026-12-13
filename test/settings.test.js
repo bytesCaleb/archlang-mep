@@ -126,3 +126,16 @@ test("placing goes wrong in ways the plan's author can fix", () => {
   const far = run({}, placing("mep gully at (5000, 14000)")).design.warnings;
   assert.match(far[0], /mep gully at \(5000,14000\) is 3\.5 m off the drain line/);
 });
+
+test("a fall between the table's columns is sized at the next flatter one, and a WC keeps a 100 mm drain", () => {
+  // 1:35 is not in G13/AS1 Table 4: the 1:40 column is used, which carries less.
+  const waste = run({ drainage: { wasteFall: 35 } }).design.discharges.find((d) => d.fixture === "bathtub");
+  assert.deepEqual([waste.size, waste.fall], [40, 35]);
+  // G13/AS2 Table 2 lists 100 mm drains to 1:120 only, so at 1:200 the drain is 150 mm.
+  const flat = run({ drainage: { drainFall: 200 } });
+  assert.deepEqual([flat.design.drainage.size, flat.design.drainage.fall], [150, 200]);
+  assert.ok(checks(flat).some((t) => /levelling device/.test(t)));
+  // An 80 mm drain is for wastes only: the leg that takes the WC stays 100 mm.
+  const legs = run({ drainage: { drainSize: 80 } }).design.drainage.legs.map((l) => l.size).sort();
+  assert.deepEqual(legs, [100, 80]);
+});

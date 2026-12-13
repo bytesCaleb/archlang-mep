@@ -1,13 +1,10 @@
 // Rule packs: what each jurisdiction's preliminary services layout puts where, and the
-// words the sheets use. design.mjs reads only these values; nothing regional is coded there.
+// words the sheets use. design.js reads only these values; nothing regional is coded there.
 //
 // "sources" says how far each pack has been checked. The China socket counts
 // (GB 50096-2011 cl. 8.7.6) and the New Zealand water supply and drainage tables (NZBC
 // G12/AS1 and G13/AS1-AS2) have been read from the documents themselves; every other value
 // is common practice written from memory and must be checked before it is relied on.
-//
-// The China pack avoids four characters (full-width colon and semicolon, 器 and 具), which
-// ArchLang 1.72.0 and earlier drew as empty boxes in PNG.
 
 const EN_SYMBOLS = {
   light: "Ceiling light",
@@ -438,7 +435,7 @@ const CN = {
       WL2: "照明（卧室、卫生间、走廊）",
       WX1: "普通插座（客厅、门厅、走廊）",
       WX2: "厨房插座（防溅）",
-      WX3: "卫生间插座（防溅）、电热水炉",
+      WX3: "卫生间插座（防溅）、电热水器",
       WX4: "卧室插座",
       WX5: "洗衣机",
       WK1: "空调插座",
@@ -448,8 +445,8 @@ const CN = {
   symbols: {
     light: "吸顶灯", downlight: "筒灯", extlight: "室外壁灯", switch: "单控开关", switch2: "双控开关",
     fan: "排气扇 / 油烟机", outlet: "插座（三孔＋两孔）", dedicated: "专用插座", data: "电视 / 网络插座",
-    smoke: "烟感探测", heatpump: "空调室内机", heatpump_out: "空调室外机", board: "户内配电箱",
-    meter: "电表箱", hwc: "电热水炉", toby: "水表", mv: "总阀", cold_pt: "冷水点位", hot_pt: "热水点位",
+    smoke: "烟感探测器", heatpump: "空调室内机", heatpump_out: "空调室外机", board: "户内配电箱",
+    meter: "电表箱", hwc: "电热水器", toby: "水表", mv: "总阀", cold_pt: "冷水点位", hot_pt: "热水点位",
     gully: "检查井", floordrain: "地漏", io: "清扫口", sewer: "接市政污水",
   },
   lines: { switching: "开关控制线", cold: "冷水管", hot: "热水管", waste: "排水管（DN50）", soil: "坐便排水管（DN100）", drain: "室外排水管（DN100）", refrig: "空调冷媒管" },

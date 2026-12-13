@@ -81,7 +81,8 @@ export function takeoffWorkbook(takeoff, { project = "Plan", generated = "" } = 
   const book = new Workbook({ title: project + " - setting-out and materials" });
   const currency = takeoff.pack.currency;
   const priceOf = (item) => takeoff.pack.prices.find((p) => item === p.item || item.startsWith(p.item + " -")) ?? null;
-  const footer = "&L&8" + project + "&C&8&A&R&8Page &P of &N";
+  // In a footer "&" starts a code, so the project's own ampersands are doubled.
+  const footer = "&L&8" + project.replace(/&/g, "&&") + "&C&8&A&R&8Page &P of &N";
   const printAs = (sheet, landscape, headerRow) => {
     sheet.print.landscape = landscape;
     sheet.print.fitWidth = true;
@@ -252,7 +253,11 @@ export function takeoffWorkbook(takeoff, { project = "Plan", generated = "" } = 
   r += 2;
   s.set(r, 0, "Settings used", S.h2);
   const st = takeoff.settings;
+  // The job's own choices first, as written in its settings file.
+  const show = (v) => (v === null ? "none" : typeof v === "object" ? JSON.stringify(v) : String(v));
+  const job = Object.entries(st.job ?? {}).flatMap(([group, values]) => Object.entries(values).map(([key, v]) => ["Job: " + group + "." + key, show(v)]));
   const rows = [
+    ...(job.length ? job : [["Job settings", "None: the rule set's defaults"]]),
     ["Ceiling height", st.ceiling + " mm"],
     ["Studs / dwangs", st.studSpacing + " mm / " + st.dwangSpacing + " mm centres"],
     ["Allowances", Object.entries(st.allowance).map(([k, v]) => k + " " + Math.round(v * 100) + "%").join(", ")],

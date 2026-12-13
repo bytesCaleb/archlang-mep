@@ -24,11 +24,31 @@ export const FADED = {
   outdoorStroke: "#c9c4ba",
 };
 
-const HEADER = /^(\s*plan\s+"[^"]*"\s*\{[ \t]*)$/m;
+// The plan's opening line, with its brace on the same line or the next.
+const HEADER = /^[ \t]*plan\s+"[^"]*"\s*\{/m;
 
 /** Put a plan-level setting just inside the plan's opening line. */
 function addSetting(src, line) {
+  if (!HEADER.test(src)) throw new Error("Cannot find the plan's opening line (plan \"<name>\" {) to add " + JSON.stringify(line.split(" ")[0]) + " to.");
   return src.replace(HEADER, (m) => m + "\n  " + line);
+}
+
+/**
+ * Where the plan's closing brace is: the last "}" outside strings and # comments, so
+ * comments after the plan do not hide it.
+ */
+export function closingBrace(src) {
+  let last = -1;
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (ch === "#") {
+      while (i < src.length && src[i] !== "\n") i++;
+    } else if (ch === '"') {
+      for (i++; i < src.length && src[i] !== '"'; i++) if (src[i] === "\\") i++;
+    } else if (ch === "}") last = i;
+  }
+  if (last < 0) throw new Error("Cannot find the plan's closing \"}\" to add the services to.");
+  return last;
 }
 
 /** Replace a plan-level setting, or add it when the plan has none. */
@@ -56,7 +76,8 @@ export function sheetSource(src, statements, number) {
   if (!/^\s*theme\b/m.test(s)) s = addSetting(s, "theme { " + Object.entries(FADED).map(([k, v]) => k + ": " + JSON.stringify(v)).join(" ") + " }");
   s = withNumber(s, number);
   const body = statements.map((x) => "  " + x).join("\n");
-  return s.replace(/\n}\s*$/, "\n\n  # ---- services (generated, preliminary) ----\n" + body + "\n}\n");
+  const end = closingBrace(s);
+  return s.slice(0, end).replace(/\s*$/, "") + "\n\n  # ---- services (generated, preliminary) ----\n" + body + "\n" + s.slice(end);
 }
 
 /** The plan on A3 portrait at 1:50, so setting-out numbers print large enough to read on site. */

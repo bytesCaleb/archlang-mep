@@ -35,3 +35,20 @@ test("a plan without paper, scale or title still gets them on its sheets", () =>
   assert.doesNotMatch(s, /A-01/);
   assert.deepEqual(planServices(bare).sheets.flatMap((x) => x.result.errors), []);
 });
+
+test("a comment after the plan's closing brace does not lose the services", () => {
+  const plain = planServices(example()).sheets;
+  const commented = planServices(example().replace(/\s*$/, "") + "\n# drawn by hand } \"x\"\n").sheets;
+  for (const [i, s] of commented.entries()) {
+    assert.deepEqual(s.result.errors, [], s.name);
+    assert.match(s.source, /services \(generated, preliminary\)/, s.name);
+    assert.equal(s.result.svg.length, plain[i].result.svg.length, s.name);
+  }
+});
+
+test("a plan whose opening brace is on the next line still gets A3, 1:50 and its theme", () => {
+  const bare = 'plan "Bare"\n{\n  units mm\n  room id=r at (0,0) size 4000x3000 label "Room" uses office\n  walls from rooms exterior 200 partition 100\n}\n';
+  assert.match(setoutPlan(bare), /paper A3 portrait/);
+  assert.match(sheetSource(bare, [], "E-01"), /theme \{/);
+  assert.deepEqual(planServices(bare).sheets.flatMap((x) => x.result.errors), []);
+});

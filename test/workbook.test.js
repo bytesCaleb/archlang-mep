@@ -43,3 +43,17 @@ test("the same take-off gives the same file", () => {
   const b = takeoffWorkbook(takeoff, { project: "P", generated: "2026-12-07" });
   assert.deepEqual(a, b);
 });
+
+test("an ampersand in the project's name prints as one in the footer", () => {
+  const f = unzipSync(takeoffWorkbook(takeoff, { project: "Smith & Jones", generated: "2026-12-14" }));
+  assert.match(strFromU8(f["xl/worksheets/sheet2.xml"]), /<oddFooter>&amp;L&amp;8Smith &amp;&amp; Jones&amp;C/);
+});
+
+test("the summary lists the job's settings, or says there are none", () => {
+  assert.ok(strings.includes("Job settings") && strings.includes("None: the rule set's defaults"));
+  const job = planServices(example(), { settings: { hotWater: { supply: "low" }, drainage: { connectionDepth: 1200, foundationDepth: null } } }).takeoff;
+  const f = unzipSync(takeoffWorkbook(job, { project: "P", generated: "2026-12-14" }));
+  const s = [...strFromU8(f["xl/sharedStrings.xml"]).matchAll(/<t[^>]*>([^<]*)<\/t>/g)].map((m) => m[1]);
+  for (const want of ["Job: hotWater.supply", "low", "Job: drainage.connectionDepth", "1200", "Job: drainage.foundationDepth", "none"]) assert.ok(s.includes(want), want);
+  assert.ok(!s.includes("Job settings"));
+});

@@ -1,7 +1,7 @@
 // Preliminary services design for an ArchLang plan. It reads the resolved plan (rooms,
 // walls, doors, fixtures) and writes plugin statements for two sheets: electrical and
 // plumbing/drainage. What goes where, and the words on the sheets, come from a rule pack
-// (rules.mjs): New Zealand, Australia, United States or China.
+// (rules.js): New Zealand, Australia, United States or China.
 //
 // This is a first pass for discussion with the trades. It does not size cables. Where the
 // pack has hot water and drainage rules (New Zealand: NZBC G12/AS1 and G13/AS1-AS2) it
@@ -1601,7 +1601,11 @@ export function designServices(src, pack = RULE_PACKS.nz) {
     drainage,
     warnings,
     pinSpans: P.pins.map((x) => x.span),
-    context: { rooms, outer, bbox, walls: P.ir.walls, doors, windows, openings, north: P.ir.north ?? "up", lightingRole: Object.fromEntries(rooms.map((r) => [r.id, lightingCircuit(r)])) },
+    context: {
+      project: P.ir.title?.project ?? P.ir.name ?? null,
+      rooms, outer, bbox, walls: P.ir.walls, doors, windows, openings, north: P.ir.north ?? "up",
+      lightingRole: Object.fromEntries(rooms.map((r) => [r.id, lightingCircuit(r)])),
+    },
     summary: {
       lights: [...lights.values()].flat().length,
       outlets: [...outletsByRoom.values()].flat().length,

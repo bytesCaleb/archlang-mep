@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.1 (2026-12-14)
+
+- A comment after the plan's closing brace no longer drops the services from the sheets,
+  and a plan whose opening brace is on its own line gets its A3 paper, scale and theme.
+- The take-off names the job from the plan's title as ArchLang reads it, not from the first
+  `project "..."` in the file, which could be a comment.
+- `takeoff.json` and the workbook's summary list the job's settings.
+- An `&` in the project's name prints correctly in the workbook's page footer.
+- When a drawing or file cannot be written, the command line says which one, without a
+  stack trace.
+- The Chinese rule set says 电热水器 and 烟感探测器 again: ArchLang 1.72.1 draws every
+  Chinese character in PNG.
+- Tests for falls between the table columns, drains flatter than the table, and an 80 mm
+  drain beside a WC.
+
 ## 0.2.0 (2026-12-08)
 
 - Supply pipes run along the walls in the ceiling space and drop to each outlet (or under

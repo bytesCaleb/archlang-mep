@@ -485,7 +485,8 @@ export function buildTakeoff(design, pack) {
 
   return {
     pack: { id: pack.id, name: pack.name, sources: pack.sources, currency: pack.takeoff.currency, prices: pack.takeoff.prices },
-    settings: { ceiling: S.ceiling, studSpacing: S.studSpacing, dwangSpacing: S.dwangSpacing, allowance: S.allowance, heights: H },
+    // job: the settings the job gave (settings.js), so the schedules say what they assume.
+    settings: { ceiling: S.ceiling, studSpacing: S.studSpacing, dwangSpacing: S.dwangSpacing, allowance: S.allowance, heights: H, job: pack.settings ?? null },
     setout: {
       electrical: elecRows.map(({ point, roomIndex, ...row }) => row),
       plumbing: plumbRows.map(({ point, roomIndex, ...row }) => row),
